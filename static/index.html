@@ -95,6 +95,16 @@
               disabled
               aria-label="Maximum splats when limiting"
             />
+            <select
+              id="decimateSelect"
+              class="splat-limit-input"
+              disabled
+              aria-label="How splats are removed when limiting"
+              title="Uniform: same rate everywhere, less memory. Adaptive: removes more where little detail is lost, better with sky or plain backgrounds."
+            >
+              <option value="uniform">Uniform</option>
+              <option value="adaptive">Adaptive</option>
+            </select>
             <label class="splat-limit-check">
               <input type="checkbox" id="exportSpzCheck" checked />
               <span>Export SPZ</span>

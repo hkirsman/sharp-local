@@ -102,6 +102,15 @@ Synchronous: hold the connection until the splat file is ready.
 - `format` (optional) - `ply` (default) or `spz`. This is a preference.
   There is no dedicated "format" response header. If SPZ export fails,
   the server still returns PLY.
+- `limit_splats` (optional) - `1` to reduce the splat count to `max_splats`
+  (required with it, 1 to 10,000,000) with splat-transform.
+- `decimate` (optional) - `uniform` (the default) removes splats at the same
+  rate everywhere; `adaptive` removes more where little detail is lost, which
+  suits scenes that mix detail with large smooth areas such as sky.
+
+When `limit_splats` is omitted, the batch app's **Limit splat count**,
+**Max splats** and **Method** at the time **Start server** was clicked apply;
+when `decimate` is omitted, its **Method** does.
 
 **Success (200):** raw bytes, not JSON
 

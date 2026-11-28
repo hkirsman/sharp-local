@@ -161,6 +161,15 @@ def _cli_main() -> int:
         help="Target splat count when --limit-splats (default 500000)",
     )
     p.add_argument(
+        "--adaptive-decimation",
+        action="store_true",
+        help=(
+            "With --limit-splats, remove more splats where little detail is lost "
+            "(splat-transform --decimate-adaptive) instead of at the same rate "
+            "everywhere; better on mixed-scale scenes such as skies"
+        ),
+    )
+    p.add_argument(
         "--no-export-spz",
         action="store_false",
         dest="export_spz",
@@ -297,6 +306,7 @@ def _cli_main() -> int:
             skip_up_to_date=not args.force_all,
             limit_splats=args.limit_splats,
             max_splats=max_s,
+            adaptive_decimation=args.adaptive_decimation,
             ply_output_path=ply_target,
             export_spz=args.export_spz,
             spz_only=args.spz_only,
