@@ -107,7 +107,9 @@ python -m sharp_local_batch
 
 Click **Start server**. The app shows a base URL (default **http://127.0.0.1:8765**). Clients call `GET /health` and `POST /transform` — see [docs/http-api.md](docs/http-api.md). Request and inference progress appear in the batch app **Log** window.
 
-Headless equivalent: `python app.py --host 127.0.0.1 --port 8765` (same endpoints; also serves the browser UI at `/`).
+To use the server from another device, such as a phone, tick **Allow other devices on this network** before **Start server**. The app then listens on all network interfaces and shows a second address, **Network address: http://&lt;this computer's address&gt;:8765**. Enter that one on the other device; `127.0.0.1` there means the device itself. macOS may ask once whether to accept incoming connections. The switch is remembered, off by default.
+
+Headless equivalent: `python app.py --host 127.0.0.1 --port 8765` (same endpoints; also serves the browser UI at `/`). With `--host 0.0.0.0` the log also prints the network address.
 
 ### Optional splat count reduction (`splat-transform`)
 

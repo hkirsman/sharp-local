@@ -29,6 +29,7 @@ def default_batch_gui_settings() -> dict[str, Any]:
         "mirror": False,
         "output_mirror": "",
         "use_photos_library": False,
+        "allow_network": False,
     }
 
 
@@ -42,6 +43,7 @@ _BOOL_KEYS = (
     "remove_ply_after_spz",
     "mirror",
     "use_photos_library",
+    "allow_network",
 )
 
 

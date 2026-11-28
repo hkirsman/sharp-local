@@ -28,6 +28,7 @@ from sharp_local_batch.core import (
     sidecar_ply_path,
     update_ply_sidecar,
 )
+from sharp_local_batch.network import server_status
 
 
 class SharpBatchGui:
@@ -51,6 +52,7 @@ class SharpBatchGui:
         self._mirror_var = tk.BooleanVar(value=False)
         self._output_mirror_var = tk.StringVar(value="")
         self._photos_lib_var = tk.BooleanVar(value=False)
+        self._lan_var = tk.BooleanVar(value=False)
 
         self._job_q: queue.Queue[Path] = queue.Queue()
         self._quit_app = threading.Event()
@@ -100,9 +102,12 @@ class SharpBatchGui:
             "mirror": self._mirror_var.get(),
             "output_mirror": self._output_mirror_var.get().strip(),
             "use_photos_library": self._photos_lib_var.get(),
+            "allow_network": self._lan_var.get(),
         }
 
     def _apply_persisted_settings(self, d: Mapping[str, object]) -> None:
+        if not self._srv_running:
+            self._lan_var.set(bool(d.get("allow_network", False)))
         self._recursive_var.set(bool(d.get("recursive", True)))
         self._force_all_var.set(bool(d.get("force_all", False)))
         self._limit_var.set(bool(d.get("limit_splats", False)))
@@ -324,6 +329,12 @@ class SharpBatchGui:
             command=self._on_toggle_server,
         )
         self._srv_btn.pack(side=tk.LEFT)
+        self._lan_cb = ttk.Checkbutton(
+            srv_row,
+            text="Allow other devices on this network",
+            variable=self._lan_var,
+        )
+        self._lan_cb.pack(side=tk.LEFT, padx=(12, 0))
         self._srv_label = ttk.Label(srv_row, text="Server stopped", foreground="#666")
         self._srv_label.pack(side=tk.LEFT, padx=(12, 0))
 
@@ -789,6 +800,7 @@ class SharpBatchGui:
         set_gui_log_sink(None)
         self._srv_running = False
         if update_ui:
+            self._lan_cb.configure(state="normal")
             self._srv_btn.config(text="Start server")
             self._srv_label.config(text="Server stopped", foreground="#666")
             self._log_line("--- Server stopped ---")
@@ -814,7 +826,7 @@ class SharpBatchGui:
         )
 
         port = 8765
-        url = f"http://127.0.0.1:{port}"
+        host, status = server_status(port, bool(self._lan_var.get()))
         limit_default = bool(self._limit_var.get())
         max_s: int | None = None
         try:
@@ -829,11 +841,11 @@ class SharpBatchGui:
         app.config["DEFAULT_LIMIT_SPLATS"] = limit_default
         app.config["DEFAULT_MAX_SPLATS"] = max_s
         try:
-            httpd = create_wsgi_server("127.0.0.1", port)
+            httpd = create_wsgi_server(host, port)
         except OSError as exc:
             messagebox.showerror(
                 "Server",
-                f"Could not start server on {url}:\n{exc}",
+                f"Could not start server on {host}:{port}:\n{exc}",
             )
             return
 
@@ -843,8 +855,11 @@ class SharpBatchGui:
         self._srv_httpd = httpd
         self._srv_running = True
         self._srv_btn.config(text="Stop server")
-        self._srv_label.config(text=f"Running: {url}", foreground="#2a2")
-        self._log_line(f"--- Server starting at {url} ---")
+        # Bound to one address until Stop server.
+        self._lan_cb.configure(state="disabled")
+        self._srv_label.config(text=status, foreground="#2a2")
+        for line in status.splitlines():
+            self._log_line(f"--- {line} ---")
         if limit_default and max_s is not None:
             self._log_line(f"Splat limit: {max_s:,}")
 
