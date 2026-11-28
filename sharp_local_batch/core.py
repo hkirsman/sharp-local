@@ -234,6 +234,14 @@ def decimate_ply_splat_transform(
             "rebuild with packaging/compile-splat-transform.sh"
         )
         return False
+    if sys.platform != "win32" and not os.access(exe_path, os.X_OK):
+        # A checkout can lose the executable bit: the vendored helper was once
+        # committed without it, and running it then fails with Permission denied.
+        try:
+            exe_path.chmod(exe_path.stat().st_mode | 0o111)
+        except OSError as e:
+            LOGGER.warning("splat-transform is not executable (%s): %s", exe_path, e)
+            return False
     exe = str(exe_path)
     tmp_fd, tmp_name = tempfile.mkstemp(
         prefix=f"._splat_decimated_{ply_path.stem}_",
