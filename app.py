@@ -497,13 +497,22 @@ def generate() -> Any:
 
     if limit_on and max_splats is not None:
         if splat_count_full > max_splats:
-            if decimate_ply(ply_path, max_splats, method):
+            dres = decimate_ply(ply_path, max_splats, method)
+            if dres.ok:
                 splat_count = count_ply_vertices(ply_path)
                 limit_applied = splat_count < splat_count_full
+                if dres.fallback_reason:
+                    LOGGER.info(
+                        "Decimation used %s (Fast skipped: %s)",
+                        dres.method_used,
+                        dres.fallback_reason,
+                    )
             else:
                 decimate_error = (
                     "Decimation failed or splat-transform helper missing"
                 )
+                if dres.fallback_reason:
+                    decimate_error += f" (Fast skipped: {dres.fallback_reason})"
 
     spz_path = scene_dir / "splat.spz"
     has_spz = export_ply_to_spz(ply_path, spz_path) if do_spz else False
@@ -618,17 +627,27 @@ def transform() -> Any:
 
         splat_count_full = count_ply_vertices(ply_path)
         splat_count = splat_count_full
+        decimate_note = ""
         if limit_on and max_splats is not None and splat_count_full > max_splats:
             gui_log(f"  Limiting {splat_count_full:,} -> {max_splats:,} splats ({method})…")
-            if decimate_ply(ply_path, max_splats, method):
+            dres = decimate_ply(ply_path, max_splats, method)
+            if dres.ok:
                 splat_count = count_ply_vertices(ply_path)
+                decimate_note = dres.note()
+                if dres.fallback_reason:
+                    gui_log(f"  Fast skipped ({dres.fallback_reason}); used {dres.method_used}")
             else:
                 gui_log("  Limit skipped (splat-transform missing or failed)")
 
         infer_s = time.perf_counter() - t0
         count_note = f"{splat_count:,} splats"
         if splat_count < splat_count_full:
-            count_note += f" (from {splat_count_full:,})"
+            count_note += f" (from {splat_count_full:,}"
+            if decimate_note:
+                count_note += f" via {decimate_note}"
+            count_note += ")"
+        elif decimate_note:
+            count_note += f" ({decimate_note})"
 
         if fmt == "spz":
             spz_path = tmpdir_path / "splat.spz"

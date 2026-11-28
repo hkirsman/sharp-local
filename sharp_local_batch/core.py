@@ -307,7 +307,26 @@ def decimate_ply_splat_transform(
 DECIMATION_METHODS = ("uniform", "adaptive", "fast")
 
 
-def decimate_ply(ply_path: Path, target_count: int, method: str = "uniform") -> bool:
+@dataclass(frozen=True)
+class DecimateResult:
+    """Outcome of :func:`decimate_ply` for logging and HTTP meta."""
+
+    ok: bool
+    method_used: str
+    fallback_reason: Optional[str] = None
+
+    def note(self) -> str:
+        """Short phrase for batch / HTTP logs (empty when nothing ran)."""
+        if not self.ok and not self.fallback_reason:
+            return ""
+        if self.fallback_reason:
+            return f"{self.method_used}; Fast skipped: {self.fallback_reason}"
+        return self.method_used
+
+
+def decimate_ply(
+    ply_path: Path, target_count: int, method: str = "uniform"
+) -> DecimateResult:
     """Decimate PLY in place with ``method`` (one of :data:`DECIMATION_METHODS`).
 
     ``fast`` merges SHARP's splat grid on the GPU (experimental); when the file
@@ -318,10 +337,15 @@ def decimate_ply(ply_path: Path, target_count: int, method: str = "uniform") -> 
 
         reason = decimate_sharp_ply(ply_path, target_count)
         if reason is None:
-            return True
+            return DecimateResult(ok=True, method_used="fast")
         LOGGER.warning("Fast decimation not used (%s); using uniform", reason)
-        method = "uniform"
-    return decimate_ply_splat_transform(ply_path, target_count, adaptive=method == "adaptive")
+        ok = decimate_ply_splat_transform(ply_path, target_count, adaptive=False)
+        return DecimateResult(ok=ok, method_used="uniform", fallback_reason=reason)
+    ok = decimate_ply_splat_transform(
+        ply_path, target_count, adaptive=method == "adaptive"
+    )
+    used = "adaptive" if method == "adaptive" else "uniform"
+    return DecimateResult(ok=ok, method_used=used if ok else method)
 
 
 def export_ply_to_spz(ply_path: Path, spz_path: Path) -> bool:
@@ -660,14 +684,19 @@ def process_image_to_sidecar_ply(
     limit_applied = False
     decimate_error: Optional[str] = None
 
+    decimate_note = ""
     if limit_splats and max_splats is not None and splat_count_full > max_splats:
-        if decimate_ply(ply_path, max_splats, decimation_method):
+        dres = decimate_ply(ply_path, max_splats, decimation_method)
+        if dres.ok:
             splat_count = count_ply_vertices(ply_path)
             limit_applied = splat_count < splat_count_full
+            decimate_note = dres.note()
         else:
             decimate_error = (
                 "Decimation failed or splat-transform helper missing"
             )
+            if dres.fallback_reason:
+                decimate_error += f" (Fast skipped: {dres.fallback_reason})"
 
     spz_path: Optional[Path] = None
     spz_error: Optional[str] = None
@@ -678,9 +707,14 @@ def process_image_to_sidecar_ply(
         else:
             spz_error = "SPZ export failed (gaussforge missing or conversion error)"
 
-    msg = f"OK — {splat_count:,} splats"
+    msg = f"OK - {splat_count:,} splats"
     if limit_applied and splat_count_full > splat_count:
-        msg += f" (from {splat_count_full:,})"
+        msg += f" (from {splat_count_full:,}"
+        if decimate_note:
+            msg += f" via {decimate_note}"
+        msg += ")"
+    elif decimate_note:
+        msg += f" ({decimate_note})"
     if decimate_error:
         msg += f"; {decimate_error}"
     if spz_path:
@@ -852,21 +886,26 @@ def _update_ply_sidecar_inner(
         limit_applied = False
         decimate_error: Optional[str] = None
 
+        decimate_note = ""
         if (
             limit_splats
             and max_splats is not None
             and splat_count_full is not None
             and splat_count_full > max_splats
         ):
-            if decimate_ply(ply_path, max_splats, decimation_method):
+            dres = decimate_ply(ply_path, max_splats, decimation_method)
+            if dres.ok:
                 splat_count = count_ply_vertices(ply_path)
                 limit_applied = (
                     splat_count is not None and splat_count < splat_count_full
                 )
+                decimate_note = dres.note()
             else:
                 decimate_error = (
                     "Decimation failed or splat-transform helper missing"
                 )
+                if dres.fallback_reason:
+                    decimate_error += f" (Fast skipped: {dres.fallback_reason})"
 
         if export_ply_to_spz(ply_path, spz_target):
             try:
@@ -875,10 +914,15 @@ def _update_ply_sidecar_inner(
                 count = splat_count
             msg = "SPZ exported (existing PLY only)"
             if count is not None:
-                msg += f" — {count:,} splats"
+                msg += f" - {count:,} splats"
             if limit_applied and splat_count_full is not None and count is not None:
                 if splat_count_full > count:
-                    msg += f" (from {splat_count_full:,})"
+                    msg += f" (from {splat_count_full:,}"
+                    if decimate_note:
+                        msg += f" via {decimate_note}"
+                    msg += ")"
+            elif decimate_note:
+                msg += f" ({decimate_note})"
             if decimate_error:
                 msg += f"; {decimate_error}"
             ply_removed = False

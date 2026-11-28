@@ -83,7 +83,9 @@ def decimate_sharp_ply(ply_path: Path, target_count: int) -> Optional[str]:
         if need <= 0:
             return "already at or under the target"
         if need > blocks_total:
-            return f"target under {n - 3 * blocks_total} needs a second merge level"
+            return (
+                f"target under {n - 3 * blocks_total:,} needs a second merge level"
+            )
 
         dev = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
         a = torch.from_numpy(np.stack([v[f] for f in FIELDS], 1).astype(np.float32)).to(dev)
