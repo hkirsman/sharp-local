@@ -39,6 +39,7 @@ from sharp_local_batch.gui_settings import (
     save_batch_gui_settings,
 )
 from sharp_local_batch.core import (
+    DECIMATION_METHODS,
     PHOTOS_LIBRARY_MIRROR_HELP,
     PlySidecarResult,
     default_macos_photos_library_path,
@@ -72,7 +73,7 @@ class SharpBatchQtWindow(QMainWindow):
         self._opts_lock = threading.Lock()
         self._snap_lim = False
         self._snap_max: int | None = None
-        self._snap_adaptive = False
+        self._snap_method = "uniform"
         self._snap_skip = True
         self._snap_spz = True
         self._snap_spz_only = False
@@ -205,12 +206,14 @@ class SharpBatchQtWindow(QMainWindow):
         row3.addWidget(self._max_edit)
         row3.addWidget(QLabel("Method"))
         self._method_combo = QComboBox()
-        self._method_combo.addItems(["Uniform", "Adaptive"])
+        self._method_combo.addItems(["Uniform", "Adaptive", "Fast (GPU, experimental)"])
         self._method_combo.setToolTip(
             "Uniform: removes splats at the same rate everywhere. Uses less memory; "
             "suits single objects and even textures.\n"
             "Adaptive: removes more where little detail is lost. Better on scenes "
-            "that mix detail with large smooth areas, such as sky."
+            "that mix detail with large smooth areas, such as sky.\n"
+            "Fast: merges neighbouring splats on the GPU in under a second. "
+            "Experimental; uses Uniform when a file is not straight from SHARP."
         )
         row3.addWidget(self._method_combo)
         self._skip_chk = QCheckBox("Skip up-to-date PLY")
@@ -344,7 +347,7 @@ class SharpBatchQtWindow(QMainWindow):
             "force_all": self._force_all_chk.isChecked(),
             "limit_splats": self._limit_chk.isChecked(),
             "max_splats": self._max_edit.text().strip() or "500000",
-            "adaptive_decimation": self._adaptive_selected(),
+            "decimation_method": self._decimation_method(),
             "skip_up_to_date": self._skip_chk.isChecked(),
             "export_spz": self._spz_chk.isChecked(),
             "spz_only": self._spz_only_chk.isChecked(),
@@ -359,7 +362,8 @@ class SharpBatchQtWindow(QMainWindow):
         self._force_all_chk.setChecked(bool(d.get("force_all", False)))
         self._limit_chk.setChecked(bool(d.get("limit_splats", False)))
         self._max_edit.setText(str(d.get("max_splats", "500000")))
-        self._method_combo.setCurrentIndex(1 if d.get("adaptive_decimation", False) else 0)
+        method = str(d.get("decimation_method", "uniform"))
+        self._method_combo.setCurrentIndex(DECIMATION_METHODS.index(method) if method in DECIMATION_METHODS else 0)
         self._skip_chk.setChecked(bool(d.get("skip_up_to_date", True)))
         self._spz_chk.setChecked(bool(d.get("export_spz", True)))
         self._spz_only_chk.setChecked(bool(d.get("spz_only", False)))
@@ -413,8 +417,8 @@ class SharpBatchQtWindow(QMainWindow):
         self._max_edit.setEnabled(on)
         self._method_combo.setEnabled(on)
 
-    def _adaptive_selected(self) -> bool:
-        return self._method_combo.currentIndex() == 1
+    def _decimation_method(self) -> str:
+        return DECIMATION_METHODS[self._method_combo.currentIndex()]
 
     @Slot(bool)
     def _on_spz_only_toggled(self, checked: bool) -> None:
@@ -508,7 +512,7 @@ class SharpBatchQtWindow(QMainWindow):
         with self._opts_lock:
             self._snap_lim = bool(lim)
             self._snap_max = mx if lim else None
-            self._snap_adaptive = self._adaptive_selected()
+            self._snap_method = self._decimation_method()
             self._snap_skip = skip
             self._snap_spz = spz
             self._snap_spz_only = spz_only
@@ -855,7 +859,7 @@ class SharpBatchQtWindow(QMainWindow):
 
         # Snapshot UI values on the GUI thread before starting the server thread.
         limit_default = self._limit_chk.isChecked()
-        adaptive_default = self._adaptive_selected()
+        method_default = self._decimation_method()
         max_s: int | None = None
         try:
             n = int(self._max_edit.text().strip())
@@ -869,10 +873,9 @@ class SharpBatchQtWindow(QMainWindow):
 
             app.config["DEFAULT_LIMIT_SPLATS"] = limit_default
             app.config["DEFAULT_MAX_SPLATS"] = max_s
-            app.config["DEFAULT_ADAPTIVE_DECIMATION"] = adaptive_default
+            app.config["DEFAULT_DECIMATION_METHOD"] = method_default
             if limit_default and max_s is not None:
-                method = "adaptive" if adaptive_default else "uniform"
-                self._bridge.server_log.emit(f"Splat limit: {max_s:,} ({method})")
+                self._bridge.server_log.emit(f"Splat limit: {max_s:,} ({method_default})")
             set_gui_log_sink(self._bridge.server_log.emit)
             _suppress_flask_startup_noise()
             OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -1009,7 +1012,7 @@ class SharpBatchQtWindow(QMainWindow):
             with self._opts_lock:
                 lim = self._snap_lim
                 max_s = self._snap_max
-                adaptive = self._snap_adaptive
+                method = self._snap_method
                 skip = self._snap_skip
                 spz = self._snap_spz
                 spz_only = self._snap_spz_only
@@ -1038,7 +1041,7 @@ class SharpBatchQtWindow(QMainWindow):
                 skip_up_to_date=skip,
                 limit_splats=lim,
                 max_splats=max_s if lim else None,
-                adaptive_decimation=adaptive,
+                decimation_method=method,
                 ply_output_path=ply_target,
                 export_spz=spz,
                 spz_only=spz_only,

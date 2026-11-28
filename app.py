@@ -42,7 +42,8 @@ from sharp_local_batch.core import (
     ML_SHARP_SRC,
     PREDICT_LOCK,
     count_ply_vertices,
-    decimate_ply_splat_transform,
+    DECIMATION_METHODS,
+    decimate_ply,
     ensure_sharp_imports,
     export_ply_to_spz,
     get_predictor,
@@ -212,17 +213,17 @@ def _parse_export_spz_form() -> bool:
     return flag in ("1", "true", "on", "yes")
 
 
-def _parse_adaptive_decimation_form() -> bool:
-    """``decimate`` form field: ``adaptive`` or ``uniform`` (the default).
+def _parse_decimation_method_form() -> str:
+    """``decimate`` form field: ``uniform`` (the default), ``adaptive`` or ``fast``.
 
     If the client omits it, fall back to the choice in the batch GUI when it
-    started the HTTP server (``DEFAULT_ADAPTIVE_DECIMATION``), as the splat
-    limit does.
+    started the HTTP server (``DEFAULT_DECIMATION_METHOD``), as the splat
+    limit does. An unknown value is uniform.
     """
     mode = (request.form.get("decimate") or "").strip().lower()
     if not mode:
-        return bool(app.config.get("DEFAULT_ADAPTIVE_DECIMATION"))
-    return mode == "adaptive"
+        mode = str(app.config.get("DEFAULT_DECIMATION_METHOD") or "uniform")
+    return mode if mode in DECIMATION_METHODS else "uniform"
 
 
 @app.route("/favicon.ico")
@@ -452,7 +453,7 @@ def generate() -> Any:
     limit_on, max_splats, limit_err = _parse_splat_limit_form()
     if limit_err:
         return jsonify({"error": limit_err}), 400
-    adaptive = _parse_adaptive_decimation_form()
+    method = _parse_decimation_method_form()
     do_spz = _parse_export_spz_form()
 
     OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -496,7 +497,7 @@ def generate() -> Any:
 
     if limit_on and max_splats is not None:
         if splat_count_full > max_splats:
-            if decimate_ply_splat_transform(ply_path, max_splats, adaptive=adaptive):
+            if decimate_ply(ply_path, max_splats, method):
                 splat_count = count_ply_vertices(ply_path)
                 limit_applied = splat_count < splat_count_full
             else:
@@ -562,7 +563,7 @@ def transform() -> Any:
     if limit_err:
         gui_log(f"  Failed - {limit_err}")
         return jsonify({"error": limit_err}), 400
-    adaptive = _parse_adaptive_decimation_form()
+    method = _parse_decimation_method_form()
     gui_log(f"Generating splat for {name}…")
     t0 = time.perf_counter()
 
@@ -618,9 +619,8 @@ def transform() -> Any:
         splat_count_full = count_ply_vertices(ply_path)
         splat_count = splat_count_full
         if limit_on and max_splats is not None and splat_count_full > max_splats:
-            method = "adaptive" if adaptive else "uniform"
             gui_log(f"  Limiting {splat_count_full:,} -> {max_splats:,} splats ({method})…")
-            if decimate_ply_splat_transform(ply_path, max_splats, adaptive=adaptive):
+            if decimate_ply(ply_path, max_splats, method):
                 splat_count = count_ply_vertices(ply_path)
             else:
                 gui_log("  Limit skipped (splat-transform missing or failed)")

@@ -111,7 +111,7 @@ Headless equivalent: `python app.py --host 127.0.0.1 --port 8765` (same endpoint
 
 ### Optional splat count reduction (`splat-transform`)
 
-Optional splat count reduction (`--limit-splats` / **Limit splat count**) uses the PlayCanvas CLI `splat-transform`. **Method** picks how splats are removed: **Uniform** (default) at the same rate everywhere, with less memory; **Adaptive** (`--adaptive-decimation` on the CLI) removes more where little detail is lost, which suits scenes with sky or plain backgrounds. Spill files go to a temporary folder, not next to your photos. **Standalone SharpBatch / SharpWeb bundles include a pinned helper** (no Node.js install). From source, helpers live under `vendor/splat-transform/`; rebuild rarely with:
+Optional splat count reduction (`--limit-splats` / **Limit splat count**) uses the PlayCanvas CLI `splat-transform`. **Method** picks how splats are removed: **Uniform** (default) at the same rate everywhere, with less memory; **Adaptive** removes more where little detail is lost, which suits scenes with sky or plain backgrounds; **Fast (GPU, experimental)** merges neighbouring splats on the GPU in under a second and uses Uniform for files not straight from SHARP. On the CLI: `--decimation-method uniform|adaptive|fast`. Spill files go to a temporary folder, not next to your photos. **Standalone SharpBatch / SharpWeb bundles include a pinned helper** (no Node.js install). From source, helpers live under `vendor/splat-transform/`; rebuild rarely with:
 
 ```bash
 ./packaging/compile-splat-transform.sh
