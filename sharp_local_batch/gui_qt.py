@@ -212,8 +212,9 @@ class SharpBatchQtWindow(QMainWindow):
             "suits single objects and even textures.\n"
             "Adaptive: removes more where little detail is lost. Better on scenes "
             "that mix detail with large smooth areas, such as sky.\n"
-            "Fast: merges neighbouring splats on the GPU in under a second. "
-            "Experimental; uses Uniform when a file is not straight from SHARP."
+            "Fast: merges neighbouring SHARP splats on the GPU (usually a few "
+            "seconds). Experimental; uses Uniform when a file is not straight "
+            "from SHARP."
         )
         row3.addWidget(self._method_combo)
         self._skip_chk = QCheckBox("Skip up-to-date PLY")

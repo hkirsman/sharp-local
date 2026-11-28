@@ -3,10 +3,12 @@
 SHARP writes its Gaussians as [layers, rows, cols] of its internal grid
 (ml-sharp ``composer.py`` flattens ``[B, N, H, W]``), so neighbours are known
 without a spatial search. Each 2x2 block of a layer can be merged into one
-Gaussian (weighted mean position and colour, moment-matched covariance); the
-blocks whose merge changes colour and position least are merged until the
-target count is reached. Only splats in that layout qualify: anything else is
-refused with a reason, and the caller decimates another way.
+Gaussian (weighted mean position and colour, moment-matched covariance).
+
+When the target is below one level's floor (count / 4), every block is merged
+and the half-resolution grid is merged again, until a selective pass can hit
+the target. Only splats in SHARP's layout qualify: anything else is refused
+with a reason, and the caller decimates another way.
 """
 
 from __future__ import annotations
@@ -58,11 +60,66 @@ def _mat_to_quat(m):  # noqa: ANN001, ANN202
     return torch.nn.functional.normalize(q, dim=-1)
 
 
+def _merge_level(a, side: int, need: Optional[int]):  # noqa: ANN001, ANN202
+    """Merge 2x2 blocks of grid ``a`` (N, F) with side length ``side``.
+
+    ``need`` None merges every block (keeps a half-resolution grid). A positive
+    ``need`` merges only that many lowest-cost blocks and returns an unordered
+    cloud (last level before write).
+    """
+    import torch
+
+    n = a.shape[0]
+    h = side // 2
+    blocks_total = LAYERS * h * h
+    mu, col = a[:, 0:3], a[:, 3:6]
+    alpha = torch.sigmoid(a[:, 6])
+    s = torch.exp(a[:, 7:10])
+    rot = _quat_to_mat(a[:, 10:14])
+    cov = rot @ torch.diag_embed(s * s) @ rot.transpose(-1, -2)
+    area = s.prod(-1) / s.min(-1).values
+    mass = alpha * area
+
+    def blocks(t):  # noqa: ANN001, ANN202
+        t = t.reshape(LAYERS, h, 2, h, 2, *t.shape[1:]).movedim(3, 2)
+        return t.reshape(blocks_total, 4, *t.shape[5:])
+
+    bm, bmu, bcol, bcov, bs, ba = (blocks(x) for x in (mass, mu, col, cov, s, alpha))
+    w = bm / bm.sum(1, keepdim=True).clamp_min(1e-12)
+    mmu = (w[..., None] * bmu).sum(1)
+    d = bmu - mmu[:, None]
+    mcov = (w[..., None, None] * (bcov + d[..., :, None] * d[..., None, :])).sum(1)
+    mcol = (w[..., None] * bcol).sum(1)
+
+    if need is None:
+        chosen = torch.arange(blocks_total, device=a.device)
+    else:
+        spread = (w * (d * d).sum(-1)).sum(1) / (bs * bs).mean((1, 2)).clamp_min(1e-12)
+        colour = (w * ((bcol - mcol[:, None]) ** 2).sum(-1)).sum(1)
+        chosen = torch.topk(spread + COLOR_WEIGHT * colour, need, largest=False).indices
+
+    # eigh is not available on MPS, and MPS has no float64.
+    evals, evecs = torch.linalg.eigh(mcov[chosen].cpu().double())
+    evecs[..., :, 2] *= torch.sign(torch.linalg.det(evecs))[..., None]
+    ms = evals.clamp_min(1e-20).sqrt().float().to(a.device)
+    mq = _mat_to_quat(evecs.float()).to(a.device)
+    malpha = (w[chosen] * ba[chosen]).sum(1).clamp(1e-4, 0.995)
+    merged = torch.cat(
+        [mmu[chosen], mcol[chosen], torch.logit(malpha)[:, None], ms.log(), mq], 1
+    )
+    if need is None:
+        # Block order is (layer, row, col), which is the next grid's layout.
+        return merged
+    keep = torch.ones(blocks_total, dtype=torch.bool, device=a.device)
+    keep[chosen] = False
+    return torch.cat([blocks(a)[keep].reshape(-1, a.shape[1]), merged], 0)
+
+
 def decimate_sharp_ply(ply_path: Path, target_count: int) -> Optional[str]:
     """Merge ``ply_path`` in place down to about ``target_count`` splats.
 
     Returns None on success (the count lands up to 2 under the target, since
-    each merge removes 3), else why the file was left unchanged.
+    each selective merge removes 3), else why the file was left unchanged.
     """
     try:
         import torch
@@ -78,22 +135,14 @@ def decimate_sharp_ply(ply_path: Path, target_count: int) -> Optional[str]:
         side = int(round((n / LAYERS) ** 0.5))
         if LAYERS * side * side != n or side % 2:
             return f"{n} splats is not SHARP's grid"
-        blocks_total = LAYERS * (side // 2) ** 2
-        need = -(-(n - target_count) // 3)
-        if need <= 0:
+        if n <= target_count:
             return "already at or under the target"
-        if need > blocks_total:
-            return (
-                f"target under {n - 3 * blocks_total:,} needs a second merge level"
-            )
 
         dev = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
         a = torch.from_numpy(np.stack([v[f] for f in FIELDS], 1).astype(np.float32)).to(dev)
-        mu, col = a[:, 0:3], a[:, 3:6]
-        alpha = torch.sigmoid(a[:, 6])
-        s = torch.exp(a[:, 7:10])
 
         # Grid neighbours are far closer than random pairs, or this is not the grid.
+        mu = a[:, 0:3]
         grid = mu.reshape(LAYERS, side, side, 3)
         step = (grid[:, :, 1:] - grid[:, :, :-1]).norm(dim=-1).median()
         gen = torch.Generator().manual_seed(0)
@@ -101,48 +150,54 @@ def decimate_sharp_ply(ply_path: Path, target_count: int) -> Optional[str]:
         if not step < (mu[pick[0]] - mu[pick[1]]).norm(dim=-1).median() / 20:
             return "splats are not laid out as SHARP's grid"
 
-        rot = _quat_to_mat(a[:, 10:14])
-        cov = rot @ torch.diag_embed(s * s) @ rot.transpose(-1, -2)
-        area = s.prod(-1) / s.min(-1).values  # flat discs: weigh by covered area
-        mass = alpha * area
-        h = side // 2
+        levels = 0
+        while True:
+            if side < 2 or side % 2:
+                return f"cannot merge further ({a.shape[0]:,} splats left)"
+            blocks_total = LAYERS * (side // 2) ** 2
+            need = -(-(a.shape[0] - target_count) // 3)
+            if need <= 0:
+                out = a
+                break
+            if need <= blocks_total:
+                out = _merge_level(a, side, need)
+                levels += 1
+                break
+            # Target is below this level's floor: merge every block, keep the grid.
+            a = _merge_level(a, side, None)
+            side //= 2
+            levels += 1
+            LOGGER.info(
+                "Fast decimation level %s: %s -> %s splats",
+                levels,
+                blocks_total * 4,
+                a.shape[0],
+            )
+            if a.shape[0] <= target_count:
+                out = a
+                break
 
-        def blocks(t):  # noqa: ANN001, ANN202
-            t = t.reshape(LAYERS, h, 2, h, 2, *t.shape[1:]).movedim(3, 2)
-            return t.reshape(LAYERS * h * h, 4, *t.shape[5:])
-
-        bm, bmu, bcol, bcov, bs, ba = (blocks(x) for x in (mass, mu, col, cov, s, alpha))
-        w = bm / bm.sum(1, keepdim=True).clamp_min(1e-12)
-        mmu = (w[..., None] * bmu).sum(1)
-        d = bmu - mmu[:, None]
-        mcov = (w[..., None, None] * (bcov + d[..., :, None] * d[..., None, :])).sum(1)
-        mcol = (w[..., None] * bcol).sum(1)
-        spread = (w * (d * d).sum(-1)).sum(1) / (bs * bs).mean((1, 2)).clamp_min(1e-12)
-        colour = (w * ((bcol - mcol[:, None]) ** 2).sum(-1)).sum(1)
-        chosen = torch.topk(spread + COLOR_WEIGHT * colour, need, largest=False).indices
-
-        # eigh is not available on MPS, and MPS has no float64.
-        evals, evecs = torch.linalg.eigh(mcov[chosen].cpu().double())
-        evecs[..., :, 2] *= torch.sign(torch.linalg.det(evecs))[..., None]
-        ms = evals.clamp_min(1e-20).sqrt().float().to(dev)
-        mq = _mat_to_quat(evecs.float()).to(dev)
-        malpha = (w[chosen] * ba[chosen]).sum(1).clamp(1e-4, 0.995)
-        merged = torch.cat([mmu[chosen], mcol[chosen], torch.logit(malpha)[:, None], ms.log(), mq], 1)
-        keep = torch.ones(blocks_total, dtype=torch.bool, device=dev)
-        keep[chosen] = False
-        out = torch.cat([blocks(a)[keep].reshape(-1, len(FIELDS)), merged], 0).cpu().numpy()
-
-        arr = np.empty(len(out), dtype=[(f, "f4") for f in FIELDS])
+        out_np = out.cpu().numpy()
+        arr = np.empty(len(out_np), dtype=[(f, "f4") for f in FIELDS])
         for i, f in enumerate(FIELDS):
-            arr[f] = out[:, i]
+            arr[f] = out_np[:, i]
         others = [e for e in ply.elements if e.name != "vertex"]
-        fd, tmp = tempfile.mkstemp(prefix=f"._splat_fast_{ply_path.stem}_", suffix=".ply", dir=str(ply_path.parent))
+        fd, tmp = tempfile.mkstemp(
+            prefix=f"._splat_fast_{ply_path.stem}_",
+            suffix=".ply",
+            dir=str(ply_path.parent),
+        )
         os.close(fd)
         try:
             PlyData([PlyElement.describe(arr, "vertex"), *others], text=False).write(tmp)
             Path(tmp).replace(ply_path)
         finally:
             Path(tmp).unlink(missing_ok=True)
+        LOGGER.info(
+            "Fast decimation wrote %s splats (%s merge level(s))",
+            len(arr),
+            levels,
+        )
         return None
     except Exception as e:  # noqa: BLE001 - any failure falls back to splat-transform
         LOGGER.exception("Fast decimation failed for %s", ply_path)

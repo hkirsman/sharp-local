@@ -167,8 +167,9 @@ def _cli_main() -> int:
         default="uniform",
         help=(
             "With --limit-splats: uniform (same rate everywhere), adaptive (removes "
-            "more where little detail is lost), or fast (experimental GPU merge of "
-            "SHARP's splat grid; falls back to uniform when it does not apply)"
+            "more where little detail is lost), or fast (experimental multi-level "
+            "GPU merge of SHARP's splat grid; falls back to uniform when it does "
+            "not apply)"
         ),
     )
     p.add_argument(
