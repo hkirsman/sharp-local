@@ -1,8 +1,8 @@
 """Background download manager for the Apple SHARP checkpoint.
 
-Mirrors Vaela's AI stereo download pattern for a single torch-hub URL:
-progress is thread-safe, inference never fetches from the network, and
-delete only touches an allowlisted cache path.
+One torch-hub URL, downloaded on request: progress is thread-safe,
+inference never fetches from the network, and delete only touches an
+allowlisted cache path.
 """
 
 from __future__ import annotations
