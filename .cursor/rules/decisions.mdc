@@ -1,0 +1,39 @@
+---
+description: How to write an entry in docs/DECISIONS.md - what it is for, the parts it has, and the length that keeps it read.
+globs: docs/DECISIONS.md
+alwaysApply: false
+---
+
+# Decisions: write a record, not a write-up
+
+`docs/DECISIONS.md` exists to stop work being redone: it is what keeps
+somebody from bumping `vendor/splat-transform/VERSION` a day after somebody
+else found why that breaks the PLY output. It only does that job if it is read.
+
+## The parts every entry has
+
+- `*   **Date:**` and, where it can change, `*   **Status:**`.
+- `*   **Context:**` - what could not be changed, and why the obvious thing was
+  not possible. The constraint, not the history.
+- `*   **Decision:**` - what was built, in mechanics a reader can skim.
+- `*   **Why:**` - the counter-intuitive part, the thing someone would otherwise
+  redo. This is what pays for the entry.
+
+## About 250 words
+
+A longer entry is usually a pull request description. Cut, in order: the
+narrative (what was tried first, what review said - that is the issue and the
+pull request), the method (name the script or command instead), and tables of
+measurements, unless a reader would otherwise re-measure.
+
+## Numbers have to be checkable
+
+A sentence that was true when written is the expensive failure, not length.
+
+- A number someone could re-measure says how: name the command or script.
+- A claim about what the code does points at the code or a test, or lives next
+  to the code instead.
+- When a later change makes a sentence false, fixing it is part of that
+  change. Prefer deleting a sentence to updating it.
+
+Use ASCII hyphens, not em or en dashes.
