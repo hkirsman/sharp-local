@@ -88,7 +88,7 @@ Readiness probe. Should be fast; do not load models here.
 | `model_ready` | `true` when the SHARP checkpoint is on disk |
 | `model_state` | Same states as `/api/model/status` |
 
-`ok` stays true while weights are missing so Vaela's splat-service probe does
+`ok` stays true while weights are missing so a client probing the service does
 not treat the host as unreachable. Clients that need inference should check
 `model_ready` or accept **503** from `POST /transform`.
 
