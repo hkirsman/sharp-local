@@ -53,6 +53,9 @@ class SharpBatchGui:
         self._output_mirror_var = tk.StringVar(value="")
         self._photos_lib_var = tk.BooleanVar(value=False)
         self._lan_var = tk.BooleanVar(value=False)
+        # A network setting applied while the server runs (Reset settings), held for the
+        # next start: the greyed-out switch keeps showing how the running server is bound.
+        self._lan_after_stop: bool | None = None
 
         self._job_q: queue.Queue[Path] = queue.Queue()
         self._quit_app = threading.Event()
@@ -102,12 +105,23 @@ class SharpBatchGui:
             "mirror": self._mirror_var.get(),
             "output_mirror": self._output_mirror_var.get().strip(),
             "use_photos_library": self._photos_lib_var.get(),
-            "allow_network": self._lan_var.get(),
+            "allow_network": self._allow_network_setting(),
         }
 
+    def _allow_network_setting(self) -> bool:
+        if self._lan_after_stop is not None:
+            return self._lan_after_stop
+        return bool(self._lan_var.get())
+
+    def _set_allow_network(self, value: bool) -> None:
+        if self._srv_running:
+            self._lan_after_stop = value
+        else:
+            self._lan_var.set(value)
+            self._lan_after_stop = None
+
     def _apply_persisted_settings(self, d: Mapping[str, object]) -> None:
-        if not self._srv_running:
-            self._lan_var.set(bool(d.get("allow_network", False)))
+        self._set_allow_network(bool(d.get("allow_network", False)))
         self._recursive_var.set(bool(d.get("recursive", True)))
         self._force_all_var.set(bool(d.get("force_all", False)))
         self._limit_var.set(bool(d.get("limit_splats", False)))
@@ -801,6 +815,8 @@ class SharpBatchGui:
                     pass
         set_gui_log_sink(None)
         self._srv_running = False
+        if self._lan_after_stop is not None:
+            self._set_allow_network(self._lan_after_stop)
         if update_ui:
             self._lan_cb.configure(state="normal")
             self._srv_btn.config(text="Start server")
