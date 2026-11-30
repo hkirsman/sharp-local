@@ -36,6 +36,7 @@ SHARP checkpoint (~2.6 GB) must be downloaded explicitly before inference:
 - **`static/`** - browser assets: `index.html`, `main.js` (Three.js + GaussianSplats3D viewer), `style.css`.
 - **`packaging/`** - PyInstaller specs (`sharp_batch.spec`, `sharp_web.spec`) and their entry scripts, `splat-transform` helper compilation, icons.
 - **`vendor/splat-transform/`** - pre-built PlayCanvas `splat-transform` binaries for optional splat count reduction. The version is pinned on purpose; see `docs/DECISIONS.md`.
+- **`tests/`** - pytest suite (see Testing).
 - **`outputs/`** - generated scenes (UUID dirs with `splat.ply`, `splat.spz`, `meta.json`).
 
 ## Key patterns
@@ -59,7 +60,16 @@ Platform details: `docs/mac-setup.md`, `docs/windows-setup.md`.
 
 ## Testing
 
-No test suite exists yet (#43). Verify changes by running the web UI (`python app.py`) or batch CLI.
+```bash
+python -m pip install -r requirements-dev.txt   # pytest on top of requirements.txt
+python -m pytest                                # tests/, about a second
+```
+
+- The suite needs no SHARP model, GPU, PyTorch or `ml-sharp` submodule; CI (`.github/workflows/tests.yml`, macOS, every PR) installs none of them. Keep it that way: never import `torch` or `sharp` at module level in code the tests reach, and fake them in tests (see `FakeSharp` in `tests/test_app.py`).
+- `tests/conftest.py` points `HOME` at a temp folder before anything is imported, so tests never touch the real log file or `~/.sharp_local_batch/`. It also has `write_splat_ply()` for SHARP-shaped PLY files and `FakeModelManager` for route tests.
+- `subprocess.run` is faked for `splat-transform`; GaussForge SPZ export runs for real.
+- A change to the routes, form parsing, output paths, settings, decimation or the model download state machine comes with tests in the same PR.
+- Inference itself is not covered: run the web UI (`python app.py`) or batch CLI on a real photo when touching it.
 
 ## Decisions
 
