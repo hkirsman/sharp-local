@@ -349,8 +349,21 @@ class SharpBatchGui:
             variable=self._lan_var,
         )
         self._lan_cb.pack(side=tk.LEFT, padx=(12, 0))
-        self._srv_label = ttk.Label(srv_row, text="Server stopped", foreground="#666")
-        self._srv_label.pack(side=tk.LEFT, padx=(12, 0))
+        # Read-only text rather than a label, so the address can be selected and copied
+        # into another device's settings, as in the Qt window.
+        self._srv_label = tk.Text(
+            srv_row,
+            height=1,
+            width=48,
+            wrap=tk.NONE,
+            relief=tk.FLAT,
+            borderwidth=0,
+            highlightthickness=0,
+            font="TkDefaultFont",
+            background=ttk.Style().lookup("TFrame", "background") or self.root.cget("background"),
+        )
+        self._srv_label.pack(side=tk.LEFT, padx=(12, 0), fill=tk.X, expand=True)
+        self._show_server_status("Server stopped", "#666")
 
         row5 = ttk.Frame(root_f)
         row5.pack(fill=tk.X, **pad)
@@ -820,9 +833,17 @@ class SharpBatchGui:
         if update_ui:
             self._lan_cb.configure(state="normal")
             self._srv_btn.config(text="Start server")
-            self._srv_label.config(text="Server stopped", foreground="#666")
+            self._show_server_status("Server stopped", "#666")
             self._log_line("--- Server stopped ---")
             self._sync_model_gated_widgets()
+
+    def _show_server_status(self, text: str, color: str) -> None:
+        label = self._srv_label
+        label.configure(state=tk.NORMAL)
+        label.delete("1.0", tk.END)
+        label.insert("1.0", text)
+        # Disabled still lets the mouse select and the copy shortcut copy.
+        label.configure(height=text.count("\n") + 1, foreground=color, state=tk.DISABLED)
 
     def _on_toggle_server(self) -> None:
         if self._srv_running:
@@ -875,7 +896,7 @@ class SharpBatchGui:
         self._srv_btn.config(text="Stop server")
         # Bound to one address until Stop server.
         self._lan_cb.configure(state="disabled")
-        self._srv_label.config(text=status, foreground="#2a2")
+        self._show_server_status(status, "#2a2")
         for line in status.splitlines():
             self._log_line(f"--- {line} ---")
         if limit_default and max_s is not None:
