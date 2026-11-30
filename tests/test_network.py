@@ -198,33 +198,67 @@ def test_lan_addresses_drop_duplicates_and_non_lan(
 
 
 @pytest.mark.parametrize(
-    ("route", "expected"),
-    [("192.168.1.50", ["192.168.1.50"]), ("10.8.0.2", ["10.8.0.2"]), (None, [])],
+    ("interfaces", "route", "expected"),
+    [
+        # Only a VPN listed: the default route, unless it is the VPN's own address.
+        ([("utun4", "10.8.0.2")], "192.168.1.50", ["192.168.1.50"]),
+        ([("utun4", "10.8.0.2")], "10.8.0.2", []),
+        ([("utun4", "10.8.0.2")], None, []),
+        # No interface list at all (no ifconfig or ip): the default route as it is.
+        ([], "192.168.1.50", ["192.168.1.50"]),
+        ([], "10.8.0.2", ["10.8.0.2"]),
+    ],
 )
 def test_lan_addresses_fall_back_to_the_default_route(
-    monkeypatch: pytest.MonkeyPatch, unix: None, route: str | None, expected: list[str]
+    monkeypatch: pytest.MonkeyPatch,
+    unix: None,
+    interfaces: list[tuple[str, str]],
+    route: str | None,
+    expected: list[str],
 ) -> None:
-    monkeypatch.setattr(network, "_interface_addresses", lambda: [("utun4", "10.8.0.2")])
+    monkeypatch.setattr(network, "_interface_addresses", lambda: interfaces)
     monkeypatch.setattr(network, "_default_route_address", lambda: route)
     assert network.lan_addresses() == expected
 
 
-def test_lan_addresses_on_windows_resolve_the_host_name(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def _windows(monkeypatch: pytest.MonkeyPatch, ips: tuple[str, ...] | None) -> None:
+    """Windows, where the host name resolves to [ips] (None: the lookup fails)."""
     monkeypatch.setattr(network, "sys", types.SimpleNamespace(platform="win32"))
     monkeypatch.setattr(network.socket, "gethostname", lambda: "pc")
 
     def _getaddrinfo(host: str, port: Any, family: int) -> list[tuple[Any, ...]]:
         assert (host, family) == ("pc", socket.AF_INET)
-        return [
-            (socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, 0))
-            for ip in ("192.168.1.7", "127.0.0.1", "192.168.1.7", "10.0.0.3")
-        ]
+        if ips is None:
+            raise socket.gaierror("no such host")
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, 0)) for ip in ips]
 
     monkeypatch.setattr(network.socket, "getaddrinfo", _getaddrinfo)
-    _no_default_route(monkeypatch)
+
+
+def test_lan_addresses_on_windows_resolve_the_host_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _windows(monkeypatch, ("192.168.1.7", "127.0.0.1", "192.168.1.7", "10.0.0.3"))
+    monkeypatch.setattr(network, "_default_route_address", lambda: None)
     assert network.lan_addresses() == ["192.168.1.7", "10.0.0.3"]
+
+
+def test_lan_addresses_on_windows_put_the_sending_address_first(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # VPN and virtual adapters listed before Wi-Fi: Wi-Fi, the address Windows sends
+    # from, still comes first, so the three the window shows include it.
+    _windows(monkeypatch, ("10.5.0.2", "172.20.0.1", "172.21.0.1", "192.168.1.7"))
+    monkeypatch.setattr(network, "_default_route_address", lambda: "192.168.1.7")
+    assert network.lan_addresses()[:3] == ["192.168.1.7", "10.5.0.2", "172.20.0.1"]
+
+
+def test_lan_addresses_on_windows_without_the_host_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _windows(monkeypatch, None)
+    monkeypatch.setattr(network, "_default_route_address", lambda: "192.168.1.7")
+    assert network.lan_addresses() == ["192.168.1.7"]
 
 
 def test_server_status_local_only(monkeypatch: pytest.MonkeyPatch) -> None:

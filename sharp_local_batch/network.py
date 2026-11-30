@@ -82,23 +82,36 @@ def _default_route_address() -> str | None:
 def lan_addresses() -> list[str]:
     """This computer's IPv4 addresses on the local network, Wi-Fi and Ethernet first."""
     found: list[str] = []
+    # Addresses of VPNs, tunnels and bridges: never shown, even as the last resort.
+    skipped: set[str] = set()
     if sys.platform == "win32":
-        # No ifconfig; the host name resolves to every interface's address.
+        # No ifconfig; the host name resolves to every adapter's address, VPN adapters
+        # included, in no useful order. The address Windows sends from goes first, so the
+        # Wi-Fi or Ethernet address is shown even when a VPN adds more. Telling VPN adapters
+        # apart would mean parsing ipconfig, whose output follows the system language.
+        route = _default_route_address()
+        found = [route] if route else []
         try:
             infos = socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
-            found = [str(info[4][0]) for info in infos]
+            found += [str(info[4][0]) for info in infos]
         except OSError:
-            found = []
+            pass
     else:
-        pairs = [
-            (iface, ip) for iface, ip in _interface_addresses()
-            if not iface.startswith(_SKIPPED_INTERFACES)
-        ]
+        pairs: list[tuple[str, str]] = []
+        for iface, ip in _interface_addresses():
+            if iface.startswith(_SKIPPED_INTERFACES):
+                skipped.add(ip)
+            else:
+                pairs.append((iface, ip))
         pairs.sort(key=lambda p: 0 if p[0].startswith(_PHYSICAL_INTERFACES) else 1)
         found = [ip for _, ip in pairs]
-    if not found:
-        fallback = _default_route_address()
-        found = [fallback] if fallback else []
+        if not found:
+            # No Wi-Fi or Ethernet address listed, or no list at all (no ifconfig or ip):
+            # the address the system sends from, unless a skipped interface has it, as a
+            # VPN that takes all traffic does.
+            fallback = _default_route_address()
+            if fallback and fallback not in skipped:
+                found = [fallback]
     unique: list[str] = []
     for ip in found:
         if _is_lan(ip) and ip not in unique:
