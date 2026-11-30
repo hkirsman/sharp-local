@@ -120,3 +120,11 @@ def test_wrong_types_fall_back_per_key(settings_file: Path) -> None:
         "output_mirror": "/Volumes/Out",
     }
     assert loaded["schema_version"] == defaults["schema_version"]
+
+
+def test_allow_network_is_off_by_default_and_saved(settings_file: Path) -> None:
+    assert gs.default_batch_gui_settings()["allow_network"] is False
+    gs.save_batch_gui_settings({"allow_network": True})
+    assert gs.load_batch_gui_settings()["allow_network"] is True
+    gs.save_batch_gui_settings({"allow_network": "yes"})  # not a bool: default kept
+    assert not settings_file.exists()
