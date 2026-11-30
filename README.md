@@ -152,6 +152,21 @@ trade-offs are recorded in [docs/DECISIONS.md](docs/DECISIONS.md).
 3. **Generate** - wait for inference (MPS/CUDA/CPU depending on your machine).
 4. Orbit with the mouse; **arrow keys** move along the view (↑/→ forward, ↓/← back); **Splat size** slider adjusts screen-space scale; **Previous scenes** reloads saved scenes from `outputs/` (each run writes `splat.ply` for the web viewer and, when conversion succeeds, a compressed `splat.spz` for tools that use the [SPZ](https://github.com/nianticlabs/spz) format).
 
+## Tests
+
+The tests under `tests/` run in about a second. They need neither the SHARP
+model nor a GPU, PyTorch or the `ml-sharp` submodule: inference is replaced
+by small stand-ins that write a tiny splat PLY.
+
+```bash
+source .venv/bin/activate
+python -m pip install -r requirements-dev.txt
+python -m pytest
+```
+
+GitHub Actions runs the same suite on macOS for every pull request
+(`.github/workflows/tests.yml`).
+
 ## References
 
 - [ml-sharp](https://github.com/apple/ml-sharp) · [paper](https://arxiv.org/abs/2512.10685)

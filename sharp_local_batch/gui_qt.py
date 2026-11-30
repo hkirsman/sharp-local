@@ -823,18 +823,20 @@ class SharpBatchQtWindow(QMainWindow):
         from app import set_gui_log_sink
 
         httpd = self._srv_httpd
+        t = self._srv_thread
         self._srv_httpd = None
-        if httpd is not None:
+        self._srv_thread = None
+        # shutdown() returns once serve_forever() sees the request (one
+        # 0.5 s poll at most), but blocks forever if serve_forever() is not
+        # running, so only call it while the server thread is alive.
+        if httpd is not None and t is not None and t.is_alive():
             shutdown = getattr(httpd, "shutdown", None)
             if callable(shutdown):
                 try:
                     shutdown()
                 except Exception:
                     pass
-        t = self._srv_thread
-        if t is not None and t.is_alive():
             t.join(timeout=2.0)
-        self._srv_thread = None
         if httpd is not None:
             close = getattr(httpd, "server_close", None)
             if callable(close):

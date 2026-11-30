@@ -27,8 +27,8 @@ development of Sharp Local.
 *   **Context:** The first Generate / batch job used
     ``torch.hub.load_state_dict_from_url``, which blocked the UI for minutes
     with only a stdout progress bar. Users had no way to free ~2.6 GB later.
-*   **Decision:** Treat the Apple SHARP `.pt` like Vaela AI stereo weights:
-    background download with status (`idle` / `downloading` / `ready` /
+*   **Decision:** Download the Apple SHARP `.pt` only when asked, in the
+    background, with status (`idle` / `downloading` / `ready` /
     `error`), web banner + batch **SHARP model** group + CLI
     `--download-model` / `--remove-model`. ``get_predictor()`` loads from the
     local torch-hub cache only; `/api/generate` and `/transform` return 503

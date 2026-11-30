@@ -1,0 +1,4 @@
+# Test tools on top of the app's own requirements. The tests need neither
+# the ml-sharp submodule nor PyTorch.
+-r requirements.txt
+pytest>=8.0
