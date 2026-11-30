@@ -1,0 +1,26 @@
+# Weekly version updates. Security updates are turned on separately in the
+# repository settings and open their own PRs as soon as an advisory lands.
+# CI runs the tests, but they never load the SHARP model: still try each
+# update by hand before merging.
+version: 2
+updates:
+  # Only gaussforge is pinned (==); the others resolve to the latest at
+  # install time anyway. gaussforge writes the SPZ files, so export one
+  # before merging a bump.
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  # Apple's SHARP code, pinned to a commit. A bump can change the splats it
+  # makes: try a few photos before merging.
+  - package-ecosystem: "gitsubmodule"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+
+  # Actions used by the test workflow.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
