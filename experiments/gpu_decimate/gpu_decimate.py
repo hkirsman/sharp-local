@@ -53,6 +53,9 @@ def mat_to_quat(m: torch.Tensor) -> torch.Tensor:
 
 def main() -> None:
     src, dst, target = sys.argv[1], sys.argv[2], int(sys.argv[3])
+    mode = os.environ.get("OPACITY", "mean")
+    if mode not in ("mean", "area", "max"):
+        sys.exit(f"OPACITY must be mean, area or max, not {mode!r}")
     dev = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
     t0 = time.perf_counter()
     ply = PlyData.read(src)
@@ -127,14 +130,13 @@ def main() -> None:
     mq = mat_to_quat(evecs.float()).to(dev)
     # Shrink before choosing opacity, so OPACITY=area conserves the final area.
     ms = ms * float(os.environ.get("SHRINK", "1"))
-    mode = os.environ.get("OPACITY", "mean")
     balpha = blocks(alpha)[chosen]
     if mode == "area":  # covered area conserved, kept below 1
         marea = ms.prod(-1) / ms.min(-1).values
         malpha = (bm[chosen].sum(1) / marea).clamp(1e-4, 0.995)
     elif mode == "mean":
         malpha = (w[chosen] * balpha).sum(1).clamp(1e-4, 0.995)
-    else:  # max
+    else:  # max (checked at the start)
         malpha = balpha.max(1).values.clamp(1e-4, 0.995)
 
     merged = torch.cat([
