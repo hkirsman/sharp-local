@@ -65,6 +65,8 @@ def main() -> None:
     side = int(round((n / layers) ** 0.5))
     if layers * side * side != n or side % 2:
         sys.exit(f"not a SHARP grid: {n} splats")
+    if not 0 < target < n:
+        sys.exit(f"target must be between 1 and {n - 1:,} (the file has {n:,} splats)")
     remove = n - target
     blocks_needed = -(-remove // 3)  # each 2x2 merge removes 3 splats
     total_blocks = layers * (side // 2) ** 2
@@ -78,8 +80,12 @@ def main() -> None:
     rot = quat_to_mat(a[:, 10:14])
 
     # Grid neighbours must be far closer than random pairs, or the layout is not a grid.
+    # A merge joins row and column neighbours, so both axes must pass.
     grid_mu = mu.reshape(layers, side, side, 3)
-    step = (grid_mu[:, :, 1:] - grid_mu[:, :, :-1]).norm(dim=-1).median()
+    step = torch.maximum(
+        (grid_mu[:, 1:] - grid_mu[:, :-1]).norm(dim=-1).median(),
+        (grid_mu[:, :, 1:] - grid_mu[:, :, :-1]).norm(dim=-1).median(),
+    )
     gen = torch.Generator().manual_seed(0)
     pick = torch.randint(0, n, (2, 100_000), generator=gen).to(dev)
     spread_random = (mu[pick[0]] - mu[pick[1]]).norm(dim=-1).median()
