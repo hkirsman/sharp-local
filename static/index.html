@@ -100,7 +100,7 @@
               class="splat-limit-input"
               disabled
               aria-label="How splats are removed when limiting"
-              title="Uniform: same rate everywhere, less memory. Adaptive: removes more where little detail is lost, better with sky or plain backgrounds."
+              title="Uniform: removes splats at the same rate everywhere, with less memory.&#10;Adaptive: removes more where little detail is lost, better with sky or plain backgrounds.&#10;Fast: merges neighbouring SHARP splats on the GPU, usually in a few seconds. Experimental; uses Uniform when a file is not straight from SHARP or the computer has no NVIDIA or Apple silicon GPU."
             >
               <option value="uniform">Uniform</option>
               <option value="adaptive">Adaptive</option>
@@ -113,11 +113,11 @@
           </div>
           <p class="hint splat-limit-hint">
             When <strong>Limit splat count</strong> is on, a full-quality PLY is
-            written first, then
+            written first, then reduced: Uniform and Adaptive use
             <a href="https://github.com/playcanvas/splat-transform" target="_blank" rel="noopener"
               >splat-transform</a
             >
-            (PlayCanvas) reduces it by pairwise merge.
+            (PlayCanvas), Fast merges neighbouring splats on the GPU.
           </p>
           <button type="button" class="btn btn-primary" id="btnGenerate" disabled>Generate</button>
           <div class="status-wrap" id="statusWrap" role="group" aria-label="Status" aria-busy="false">

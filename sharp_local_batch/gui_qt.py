@@ -196,8 +196,9 @@ class SharpBatchQtWindow(QMainWindow):
         row3 = QHBoxLayout()
         self._limit_chk = QCheckBox("Limit splat count")
         self._limit_chk.setToolTip(
-            "After SHARP, reduce splat count with PlayCanvas splat-transform "
-            "(pairwise merge).\nhttps://github.com/playcanvas/splat-transform"
+            "After SHARP, reduce the splat count with the chosen Method: "
+            "PlayCanvas splat-transform for Uniform and Adaptive, a GPU merge "
+            "for Fast.\nhttps://github.com/playcanvas/splat-transform"
         )
         row3.addWidget(self._limit_chk)
         row3.addWidget(QLabel("Max splats"))
@@ -327,7 +328,7 @@ class SharpBatchQtWindow(QMainWindow):
             "PLY next to each image when mirror output is off; with mirror on, PLY goes "
             "under the target folder for mirror. Optional Limit splat count uses "
             'PlayCanvas <a href="https://github.com/playcanvas/splat-transform">'
-            "splat-transform</a> (pairwise merge)."
+            "splat-transform</a> (Uniform, Adaptive) or a GPU merge (Fast)."
         )
         foot = QLabel(hint)
         foot.setTextFormat(Qt.TextFormat.RichText)
