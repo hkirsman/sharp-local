@@ -76,6 +76,29 @@ def test_no_gpu_leaves_the_file_and_says_why(tmp_path: Path, monkeypatch: pytest
     assert ply.read_bytes() == before
 
 
+@pytest.mark.parametrize(
+    "fields",
+    [
+        [*gpu_decimate.FIELDS, "f_rest_0"],  # spherical harmonics from another tool
+        [f for f in gpu_decimate.FIELDS if f != "rot_3"],
+    ],
+    ids=["extra-property", "missing-property"],
+)
+def test_other_vertex_properties_leave_the_file_and_say_why(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fields: list[str]
+) -> None:
+    monkeypatch.setitem(sys.modules, "torch", fake_torch(cuda=False, mps=True))
+    vertices = np.zeros(2 * 4 * 4, dtype=[(name, "f4") for name in fields])
+    ply = tmp_path / "splat.ply"
+    PlyData([PlyElement.describe(vertices, "vertex")]).write(str(ply))
+    before = ply.read_bytes()
+
+    reason = gpu_decimate.decimate_sharp_ply(ply, 8)
+
+    assert reason == "not a SHARP splat PLY (vertex properties differ)"
+    assert ply.read_bytes() == before
+
+
 def test_fast_merge_holds_the_inference_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     held: list[bool] = []
 

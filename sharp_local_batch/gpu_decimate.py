@@ -159,8 +159,10 @@ def decimate_sharp_ply(ply_path: Path, target_count: int) -> Optional[str]:
     try:
         ply = PlyData.read(str(ply_path))
         v = ply["vertex"].data
-        if not all(f in v.dtype.names for f in FIELDS):
-            return "not a SHARP splat PLY"
+        # The rewrite stores only these fields: anything else (spherical
+        # harmonics, normals, ...) means another tool's file, and would be lost.
+        if set(v.dtype.names) != set(FIELDS):
+            return "not a SHARP splat PLY (vertex properties differ)"
         n = len(v)
         side = int(round((n / LAYERS) ** 0.5))
         if LAYERS * side * side != n or side % 2:
