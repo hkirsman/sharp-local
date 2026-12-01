@@ -34,6 +34,7 @@ from typing import Any, Optional
 from flask import Flask, Response, jsonify, request, send_file, send_from_directory
 
 from sharp_local_batch.logging_config import ensure_stderr_info_logging
+from sharp_local_batch.network import BIND_ALL_HOSTS, lan_addresses
 
 ensure_stderr_info_logging(log_file_name="sharp-web.log")
 
@@ -154,6 +155,13 @@ def _suppress_flask_startup_noise() -> None:
         flask.cli.show_server_banner = lambda *args, **kwargs: None  # type: ignore[method-assign]
     except Exception:
         pass
+
+
+def create_wsgi_server(host: str, port: int) -> Any:
+    """Bind a threaded Werkzeug server. Call ``serve_forever()`` / ``shutdown()``."""
+    from werkzeug.serving import make_server
+
+    return make_server(host, port, app, threaded=True)
 
 
 app = Flask(__name__, static_folder=str(STATIC_DIR), static_url_path="")
@@ -665,4 +673,10 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
     LOGGER.info("Sharp Local web — http://%s:%d", args.host, args.port)
+    if args.host in BIND_ALL_HOSTS:
+        lan_urls = [f"http://{ip}:{args.port}" for ip in lan_addresses()]
+        LOGGER.info(
+            "Network address: %s",
+            " or ".join(lan_urls) if lan_urls else "none found",
+        )
     app.run(host=args.host, port=args.port, debug=False, threaded=True)

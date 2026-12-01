@@ -25,14 +25,24 @@ If package install issues occur in your environment, use Python 3.11 instead.
 Open **PowerShell** (or Command Prompt) and run:
 
 ```powershell
-git clone --recurse-submodules https://github.com/hkirsman/sharp-local.git
+git clone https://github.com/hkirsman/sharp-local.git
 cd sharp-local
 
-python -m venv .venv
+.\bootstrap.bat
 .venv\Scripts\activate
+```
 
-python -m pip install -U pip
-python -m pip install -e ./ml-sharp -r requirements.txt
+`bootstrap.bat` checks out the `ml-sharp` submodule, creates `.venv` and
+installs the dependencies into it. The steps it runs are in the README under
+**Manual setup**.
+
+`.venv\Scripts\activate` runs `activate.bat` in Command Prompt and
+`Activate.ps1` in PowerShell. Windows blocks PowerShell scripts by default; if
+PowerShell says running scripts is disabled on this system, run this once and
+activate again (or use Command Prompt):
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 ```
 
 ## Build both `.exe` bundles (shortcut)
