@@ -107,6 +107,7 @@ Synchronous: hold the connection until the splat file is ready.
 - `decimate` (optional) - `uniform` (the default) removes splats at the same
   rate everywhere; `adaptive` removes more where little detail is lost, which
   suits scenes that mix detail with large smooth areas such as sky.
+  Any other value is a 400.
 
 When `limit_splats` is omitted, the batch app's **Limit splat count**,
 **Max splats** and **Method** at the time **Start server** was clicked apply;
