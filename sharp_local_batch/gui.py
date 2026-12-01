@@ -29,6 +29,7 @@ from sharp_local_batch.core import (
     sidecar_ply_path,
     update_ply_sidecar,
 )
+from sharp_local_batch.network import server_status
 
 
 METHOD_LABELS = ("Uniform", "Adaptive", "Fast (GPU, experimental)")
@@ -56,6 +57,10 @@ class SharpBatchGui:
         self._mirror_var = tk.BooleanVar(value=False)
         self._output_mirror_var = tk.StringVar(value="")
         self._photos_lib_var = tk.BooleanVar(value=False)
+        self._lan_var = tk.BooleanVar(value=False)
+        # A network setting applied while the server runs (Reset settings), held for the
+        # next start: the greyed-out switch keeps showing how the running server is bound.
+        self._lan_after_stop: bool | None = None
 
         self._job_q: queue.Queue[Path] = queue.Queue()
         self._quit_app = threading.Event()
@@ -77,6 +82,7 @@ class SharpBatchGui:
         self._processed_session = 0
         self._srv_running = False
         self._srv_thread: threading.Thread | None = None
+        self._srv_httpd: object | None = None
         self._model_state = "idle"
         self._model_busy_download = False
         self._model_busy_cancel = False
@@ -106,9 +112,23 @@ class SharpBatchGui:
             "mirror": self._mirror_var.get(),
             "output_mirror": self._output_mirror_var.get().strip(),
             "use_photos_library": self._photos_lib_var.get(),
+            "allow_network": self._allow_network_setting(),
         }
 
+    def _allow_network_setting(self) -> bool:
+        if self._lan_after_stop is not None:
+            return self._lan_after_stop
+        return bool(self._lan_var.get())
+
+    def _set_allow_network(self, value: bool) -> None:
+        if self._srv_running:
+            self._lan_after_stop = value
+        else:
+            self._lan_var.set(value)
+            self._lan_after_stop = None
+
     def _apply_persisted_settings(self, d: Mapping[str, object]) -> None:
+        self._set_allow_network(bool(d.get("allow_network", False)))
         self._recursive_var.set(bool(d.get("recursive", True)))
         self._force_all_var.set(bool(d.get("force_all", False)))
         self._limit_var.set(bool(d.get("limit_splats", False)))
@@ -341,8 +361,27 @@ class SharpBatchGui:
             command=self._on_toggle_server,
         )
         self._srv_btn.pack(side=tk.LEFT)
-        self._srv_label = ttk.Label(srv_row, text="Server stopped", foreground="#666")
-        self._srv_label.pack(side=tk.LEFT, padx=(12, 0))
+        self._lan_cb = ttk.Checkbutton(
+            srv_row,
+            text="Allow other devices on this network",
+            variable=self._lan_var,
+        )
+        self._lan_cb.pack(side=tk.LEFT, padx=(12, 0))
+        # Read-only text rather than a label, so the address can be selected and copied
+        # into another device's settings, as in the Qt window.
+        self._srv_label = tk.Text(
+            srv_row,
+            height=1,
+            width=48,
+            wrap=tk.NONE,
+            relief=tk.FLAT,
+            borderwidth=0,
+            highlightthickness=0,
+            font="TkDefaultFont",
+            background=ttk.Style().lookup("TFrame", "background") or self.root.cget("background"),
+        )
+        self._srv_label.pack(side=tk.LEFT, padx=(12, 0), fill=tk.X, expand=True)
+        self._show_server_status("Server stopped", "#666")
 
         row5 = ttk.Frame(root_f)
         row5.pack(fill=tk.X, **pad)
@@ -786,19 +825,53 @@ class SharpBatchGui:
         self._progress_label.config(text="Stopped")
         self._log_line("--- Stop: queue cleared ---")
 
+    def _stop_http_server(self, *, update_ui: bool = True) -> None:
+        from app import set_gui_log_sink
+
+        httpd = self._srv_httpd
+        t = self._srv_thread
+        self._srv_httpd = None
+        self._srv_thread = None
+        # shutdown() returns once serve_forever() sees the request (one
+        # 0.5 s poll at most), but blocks forever if serve_forever() is not
+        # running, so only call it while the server thread is alive.
+        if httpd is not None and t is not None and t.is_alive():
+            shutdown = getattr(httpd, "shutdown", None)
+            if callable(shutdown):
+                try:
+                    shutdown()
+                except Exception:
+                    pass
+            t.join(timeout=2.0)
+        if httpd is not None:
+            close = getattr(httpd, "server_close", None)
+            if callable(close):
+                try:
+                    close()
+                except Exception:
+                    pass
+        set_gui_log_sink(None)
+        self._srv_running = False
+        if self._lan_after_stop is not None:
+            self._set_allow_network(self._lan_after_stop)
+        if update_ui:
+            self._lan_cb.configure(state="normal")
+            self._srv_btn.config(text="Start server")
+            self._show_server_status("Server stopped", "#666")
+            self._log_line("--- Server stopped ---")
+            self._sync_model_gated_widgets()
+
+    def _show_server_status(self, text: str, color: str) -> None:
+        label = self._srv_label
+        label.configure(state=tk.NORMAL)
+        label.delete("1.0", tk.END)
+        label.insert("1.0", text)
+        # Disabled still lets the mouse select and the copy shortcut copy.
+        label.configure(height=text.count("\n") + 1, foreground=color, state=tk.DISABLED)
+
     def _on_toggle_server(self) -> None:
         if self._srv_running:
-            from app import set_gui_log_sink
-
-            set_gui_log_sink(None)
-            self._srv_label.config(
-                text="Server running (logging disabled; restart app to stop)",
-                foreground="#666",
-            )
-            self._srv_btn.configure(state="disabled")
-            self._log_line(
-                "--- Server log disabled (Flask cannot unbind; restart app to stop server) ---"
-            )
+            self._stop_http_server()
             return
         if self._model_state != "ready":
             messagebox.showwarning(
@@ -806,17 +879,17 @@ class SharpBatchGui:
                 "Download the SHARP model first before starting the HTTP server.",
             )
             return
-        self._srv_running = True
-        self._srv_btn.config(text="Stop server")
+
+        from app import (
+            OUTPUTS_DIR,
+            app,
+            create_wsgi_server,
+            set_gui_log_sink,
+            _suppress_flask_startup_noise,
+        )
+
         port = 8765
-        url = f"http://127.0.0.1:{port}"
-        self._srv_label.config(text=f"Running: {url}", foreground="#2a2")
-        self._log_line(f"--- Server starting at {url} ---")
-
-        def _server_log_sink(text: str) -> None:
-            self.root.after(0, lambda t=text: self._log_line(t))
-
-        # Snapshot UI values on the Tk thread before starting the server thread.
+        host, status = server_status(port, bool(self._lan_var.get()))
         limit_default = bool(self._limit_var.get())
         method_default = self._decimation_method()
         max_s: int | None = None
@@ -827,20 +900,44 @@ class SharpBatchGui:
         except ValueError:
             max_s = None
 
+        _suppress_flask_startup_noise()
+        OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
+        app.config["DEFAULT_LIMIT_SPLATS"] = limit_default
+        app.config["DEFAULT_MAX_SPLATS"] = max_s
+        app.config["DEFAULT_DECIMATION_METHOD"] = method_default
+        try:
+            httpd = create_wsgi_server(host, port)
+        except OSError as exc:
+            messagebox.showerror(
+                "Server",
+                f"Could not start server on {host}:{port}:\n{exc}",
+            )
+            return
+
+        def _server_log_sink(text: str) -> None:
+            self.root.after(0, lambda t=text: self._log_line(t))
+
+        self._srv_httpd = httpd
+        self._srv_running = True
+        self._srv_btn.config(text="Stop server")
+        # Bound to one address until Stop server.
+        self._lan_cb.configure(state="disabled")
+        self._show_server_status(status, "#2a2")
+        for line in status.splitlines():
+            self._log_line(f"--- {line} ---")
+        if limit_default and max_s is not None:
+            self._log_line(f"Splat limit: {max_s:,} ({method_default})")
+
         def _run() -> None:
-            from app import OUTPUTS_DIR, app, set_gui_log_sink, _suppress_flask_startup_noise
-
-            app.config["DEFAULT_LIMIT_SPLATS"] = limit_default
-            app.config["DEFAULT_MAX_SPLATS"] = max_s
-            app.config["DEFAULT_DECIMATION_METHOD"] = method_default
-            if limit_default and max_s is not None:
-                _server_log_sink(f"Splat limit: {max_s:,} ({method_default})")
             set_gui_log_sink(_server_log_sink)
-            _suppress_flask_startup_noise()
-            OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
-            app.run(host="127.0.0.1", port=port, debug=False, threaded=True)
+            try:
+                httpd.serve_forever()
+            finally:
+                set_gui_log_sink(None)
 
-        self._srv_thread = threading.Thread(target=_run, daemon=True)
+        self._srv_thread = threading.Thread(
+            target=_run, name="sharp-http-server", daemon=True
+        )
         self._srv_thread.start()
 
     def _on_watch_toggle(self) -> None:
@@ -1045,6 +1142,7 @@ class SharpBatchGui:
     def _on_close(self) -> None:
         self._persist_gui_settings()
         self._stop_watch()
+        self._stop_http_server(update_ui=False)
         self._quit_app.set()
         self.root.destroy()
 

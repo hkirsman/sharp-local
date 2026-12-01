@@ -49,6 +49,7 @@ from sharp_local_batch.core import (
     sidecar_ply_path,
     update_ply_sidecar,
 )
+from sharp_local_batch.network import server_status
 
 
 class _Bridge(QObject):
@@ -278,12 +279,24 @@ class SharpBatchQtWindow(QMainWindow):
         )
         self._srv_btn.clicked.connect(self._on_toggle_server)
         srv_row.addWidget(self._srv_btn)
+        self._lan_chk = QCheckBox("Allow other devices on this network")
+        self._lan_chk.setToolTip(
+            "On: phones and other computers on this network can use the server. "
+            "Off: only apps on this computer can."
+        )
+        srv_row.addWidget(self._lan_chk)
         self._srv_label = QLabel("Server stopped")
         self._srv_label.setStyleSheet("color: #666;")
+        # Selectable, so the address can be copied into another device's settings.
+        self._srv_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         srv_row.addWidget(self._srv_label, stretch=1)
         layout.addLayout(srv_row)
         self._srv_thread: threading.Thread | None = None
+        self._srv_httpd: object | None = None
         self._srv_running = False
+        # A network setting applied while the server runs (Reset settings), held for the
+        # next start: the greyed-out switch keeps showing how the running server is bound.
+        self._lan_after_stop: bool | None = None
 
         layout.addWidget(QLabel("Batch progress"))
         self._progress = QProgressBar()
@@ -356,9 +369,23 @@ class SharpBatchQtWindow(QMainWindow):
             "mirror": self._mirror_chk.isChecked(),
             "output_mirror": self._output_mirror_edit.text().strip(),
             "use_photos_library": use_pl,
+            "allow_network": self._allow_network_setting(),
         }
 
+    def _allow_network_setting(self) -> bool:
+        if self._lan_after_stop is not None:
+            return self._lan_after_stop
+        return bool(self._lan_chk.isChecked())
+
+    def _set_allow_network(self, value: bool) -> None:
+        if self._srv_running:
+            self._lan_after_stop = value
+        else:
+            self._lan_chk.setChecked(value)
+            self._lan_after_stop = None
+
     def _apply_persisted_settings(self, d: Mapping[str, object]) -> None:
+        self._set_allow_network(bool(d.get("allow_network", False)))
         self._recursive_chk.setChecked(bool(d.get("recursive", True)))
         self._force_all_chk.setChecked(bool(d.get("force_all", False)))
         self._limit_chk.setChecked(bool(d.get("limit_splats", False)))
@@ -831,17 +858,46 @@ class SharpBatchQtWindow(QMainWindow):
         self._progress_label.setText("Stopped")
         self._log_line("--- Stop: queue cleared ---")
 
+    def _stop_http_server(self, *, update_ui: bool = True) -> None:
+        from app import set_gui_log_sink
+
+        httpd = self._srv_httpd
+        t = self._srv_thread
+        self._srv_httpd = None
+        self._srv_thread = None
+        # shutdown() returns once serve_forever() sees the request (one
+        # 0.5 s poll at most), but blocks forever if serve_forever() is not
+        # running, so only call it while the server thread is alive.
+        if httpd is not None and t is not None and t.is_alive():
+            shutdown = getattr(httpd, "shutdown", None)
+            if callable(shutdown):
+                try:
+                    shutdown()
+                except Exception:
+                    pass
+            t.join(timeout=2.0)
+        if httpd is not None:
+            close = getattr(httpd, "server_close", None)
+            if callable(close):
+                try:
+                    close()
+                except Exception:
+                    pass
+        set_gui_log_sink(None)
+        self._srv_running = False
+        if self._lan_after_stop is not None:
+            self._set_allow_network(self._lan_after_stop)
+        if update_ui:
+            self._lan_chk.setEnabled(True)
+            self._srv_btn.setText("Start server")
+            self._srv_label.setText("Server stopped")
+            self._srv_label.setStyleSheet("color: #666;")
+            self._log_line("--- Server stopped ---")
+            self._sync_model_gated_widgets()
+
     def _on_toggle_server(self) -> None:
         if self._srv_running:
-            from app import set_gui_log_sink
-
-            set_gui_log_sink(None)
-            self._srv_label.setText("Server running (logging disabled; restart app to stop)")
-            self._srv_label.setStyleSheet("color: #666;")
-            self._srv_btn.setEnabled(False)
-            self._log_line(
-                "--- Server log disabled (Flask cannot unbind; restart app to stop server) ---"
-            )
+            self._stop_http_server()
             return
         if self._model_state != "ready":
             QMessageBox.warning(
@@ -850,15 +906,17 @@ class SharpBatchQtWindow(QMainWindow):
                 "Download the SHARP model first before starting the HTTP server.",
             )
             return
-        self._srv_running = True
-        self._srv_btn.setText("Stop server")
-        port = 8765
-        url = f"http://127.0.0.1:{port}"
-        self._srv_label.setText(f"Running: {url}")
-        self._srv_label.setStyleSheet("color: #2a2;")
-        self._log_line(f"--- Server starting at {url} ---")
 
-        # Snapshot UI values on the GUI thread before starting the server thread.
+        from app import (
+            OUTPUTS_DIR,
+            app,
+            create_wsgi_server,
+            set_gui_log_sink,
+            _suppress_flask_startup_noise,
+        )
+
+        port = 8765
+        host, status = server_status(port, self._lan_chk.isChecked())
         limit_default = self._limit_chk.isChecked()
         method_default = self._decimation_method()
         max_s: int | None = None
@@ -869,20 +927,41 @@ class SharpBatchQtWindow(QMainWindow):
         except ValueError:
             max_s = None
 
+        _suppress_flask_startup_noise()
+        OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
+        app.config["DEFAULT_LIMIT_SPLATS"] = limit_default
+        app.config["DEFAULT_MAX_SPLATS"] = max_s
+        app.config["DEFAULT_DECIMATION_METHOD"] = method_default
+        try:
+            httpd = create_wsgi_server(host, port)
+        except OSError as exc:
+            QMessageBox.critical(
+                self,
+                "Server",
+                f"Could not start server on {host}:{port}:\n{exc}",
+            )
+            return
+
+        self._srv_httpd = httpd
+        self._srv_running = True
+        self._srv_btn.setText("Stop server")
+        # Bound to one address until Stop server.
+        self._lan_chk.setEnabled(False)
+        self._srv_label.setText(status)
+        self._srv_label.setStyleSheet("color: #2a2;")
+        for line in status.splitlines():
+            self._log_line(f"--- {line} ---")
+        if limit_default and max_s is not None:
+            self._log_line(f"Splat limit: {max_s:,} ({method_default})")
+
         def _run() -> None:
-            from app import OUTPUTS_DIR, app, set_gui_log_sink, _suppress_flask_startup_noise
-
-            app.config["DEFAULT_LIMIT_SPLATS"] = limit_default
-            app.config["DEFAULT_MAX_SPLATS"] = max_s
-            app.config["DEFAULT_DECIMATION_METHOD"] = method_default
-            if limit_default and max_s is not None:
-                self._bridge.server_log.emit(f"Splat limit: {max_s:,} ({method_default})")
             set_gui_log_sink(self._bridge.server_log.emit)
-            _suppress_flask_startup_noise()
-            OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
-            app.run(host="127.0.0.1", port=port, debug=False, threaded=True)
+            try:
+                httpd.serve_forever()
+            finally:
+                set_gui_log_sink(None)
 
-        self._srv_thread = threading.Thread(target=_run, daemon=True)
+        self._srv_thread = threading.Thread(target=_run, name="sharp-http-server", daemon=True)
         self._srv_thread.start()
 
     @Slot(str)
@@ -1101,6 +1180,7 @@ class SharpBatchQtWindow(QMainWindow):
     def closeEvent(self, event: QCloseEvent) -> None:
         self._persist_gui_settings()
         self._stop_watch()
+        self._stop_http_server(update_ui=False)
         self._quit_app.set()
         event.accept()
 

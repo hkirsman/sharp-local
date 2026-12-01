@@ -175,7 +175,9 @@ On failure, skip `raise_for_status()` and read `r.json()["error"]` instead.
 ## Notes
 
 - Bind `127.0.0.1` for same-machine clients; use `0.0.0.0` for LAN access
-  (`python app.py --host 0.0.0.0 --port 8765`).
+  (`python app.py --host 0.0.0.0 --port 8765`, or **Allow other devices on this
+  network** in the batch app). Both then show the network address other
+  devices use, `http://<this computer's address>:8765`.
 - Inference is serialized (one GPU job at a time).
 - Download the SHARP checkpoint explicitly before the first generate / transform.
 
