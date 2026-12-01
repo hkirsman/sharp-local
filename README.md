@@ -14,45 +14,46 @@ Inference is **not** in the browser; only the UI and viewer are.
 
 ![Sharp local UI preview (second screenshot)](docs/readme/ui-preview-2.png)
 
-## Upstream: `ml-sharp` (git submodule)
+## Setup
 
-Apple’s inference code is **[ml-sharp](https://github.com/apple/ml-sharp)**, vendored as a **git submodule** at `./ml-sharp` (pinned to the commit recorded in this repo).
-
-Clone **with submodules**:
+You need **git** and **Python 3.11+** on your `PATH`. Apple's inference code,
+**[ml-sharp](https://github.com/apple/ml-sharp)**, is a **git submodule** at
+`./ml-sharp`, pinned to the commit recorded in this repo; the bootstrap script
+checks it out.
 
 ```bash
-git clone --recurse-submodules https://github.com/hkirsman/sharp-local.git
+git clone https://github.com/hkirsman/sharp-local.git
 cd sharp-local
 ```
 
-If you already cloned **without** submodules:
-
-```bash
-git submodule update --init ml-sharp
-```
-
-`./bootstrap.sh` always runs `git submodule update --init ml-sharp` so the checkout matches the **pinned** commit recorded in this repo (cheap no-op when already in sync).
-
-Avoid `git submodule update --init --depth 1 ml-sharp` unless you know that pinned commit is reachable from the remote’s default tip—a shallow fetch can omit older pins and fail checkout.
-
-## Setup (macOS / Homebrew Python)
-
-Use a virtual environment (PEP 668 blocks global `pip`). From the repo root:
+**macOS / Linux:**
 
 ```bash
 ./bootstrap.sh
-```
-
-You need **git** on your `PATH` so the submodule can be initialized.
-
-Manual equivalent (submodule already checked out):
-
-```bash
-python3 -m venv .venv
 source .venv/bin/activate
-python3 -m pip install -U pip
-python3 -m pip install -e ./ml-sharp -r requirements.txt
 ```
+
+**Windows** (PowerShell or Command Prompt; Python setup in
+[docs/windows-setup.md](docs/windows-setup.md)):
+
+```powershell
+.\bootstrap.bat
+.venv\Scripts\activate
+```
+
+The script syncs `ml-sharp` to the pinned commit, creates `.venv` and installs
+everything into it (a virtual environment, because Homebrew Python blocks a
+global `pip install`). Run it again after pulling; it is cheap when nothing
+changed. The commands below assume the venv is active: activate it in each new
+terminal with `source .venv/bin/activate`, or `.venv\Scripts\activate` on
+Windows.
+
+`.venv\Scripts\activate` runs `activate.bat` in Command Prompt and
+`Activate.ps1` in PowerShell. If PowerShell says running scripts is disabled
+on this system, allow local scripts once with
+`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, or use Command Prompt.
+
+To set up by hand instead, see [Manual setup](#manual-setup).
 
 ## Run
 
@@ -61,7 +62,6 @@ Download the SHARP checkpoint (~2.6 GB) into `~/.cache/torch/hub/checkpoints/`
 group, or CLI below). Inference never starts a network fetch on its own.
 
 ```bash
-source .venv/bin/activate
 python -m sharp_local_batch --download-model
 # Free disk later:
 # python -m sharp_local_batch --remove-model
@@ -72,7 +72,6 @@ python -m sharp_local_batch --download-model
 Manual upload and preview in the browser. From the directory that contains `app.py`:
 
 ```bash
-source .venv/bin/activate
 python app.py
 ```
 
@@ -83,7 +82,6 @@ Open **http://127.0.0.1:8765**
 **GUI:** uses **PySide6-Essentials** (Qt widgets only; smaller than the full `PySide6` metapackage that also downloads Addons). Falls back to **Tk** if it is missing. **CLI** needs no GUI toolkit.
 
 ```bash
-source .venv/bin/activate
 python -m sharp_local_batch
 python -m sharp_local_batch --download-model
 python -m sharp_local_batch --remove-model
@@ -101,7 +99,6 @@ python -m sharp_local_batch --cli --folder ~/Pictures/Photos\ Library.photoslibr
 The batch GUI can run a small local HTTP server so other programs can request splats on demand (without using the browser UI):
 
 ```bash
-source .venv/bin/activate
 python -m sharp_local_batch
 ```
 
@@ -152,6 +149,36 @@ trade-offs are recorded in [docs/DECISIONS.md](docs/DECISIONS.md).
 3. **Generate** - wait for inference (MPS/CUDA/CPU depending on your machine).
 4. Orbit with the mouse; **arrow keys** move along the view (↑/→ forward, ↓/← back); **Splat size** slider adjusts screen-space scale; **Previous scenes** reloads saved scenes from `outputs/` (each run writes `splat.ply` for the web viewer and, when conversion succeeds, a compressed `splat.spz` for tools that use the [SPZ](https://github.com/nianticlabs/spz) format).
 
+## Manual setup
+
+What the bootstrap scripts do, step by step. Check out the submodule (or clone
+with `git clone --recurse-submodules`):
+
+```bash
+git submodule update --init ml-sharp
+```
+
+Avoid `--depth 1` here unless you know the pinned commit is reachable from the
+remote's default tip: a shallow fetch can omit older pins and fail checkout.
+
+Then create the venv and install. macOS / Linux:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install -U pip
+python3 -m pip install -e ./ml-sharp -r requirements.txt
+```
+
+Windows:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\activate
+python -m pip install -U pip
+python -m pip install -e ./ml-sharp -r requirements.txt
+```
+
 ## Tests
 
 The tests under `tests/` run in about a second. They need neither the SHARP
@@ -159,7 +186,6 @@ model nor a GPU, PyTorch or the `ml-sharp` submodule: inference is replaced
 by small stand-ins that write a tiny splat PLY.
 
 ```bash
-source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
 python -m pytest
 ```
