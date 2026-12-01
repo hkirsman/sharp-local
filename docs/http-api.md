@@ -110,6 +110,7 @@ Synchronous: hold the connection until the splat file is ready.
   (experimental) merges neighbouring SHARP splats on the GPU (usually a few
   seconds), and uses `uniform` when that does not apply or the server has no
   CUDA or Apple MPS GPU.
+  Any other value is a 400.
 
 When `limit_splats` is omitted, the batch app's **Limit splat count**,
 **Max splats** and **Method** at the time **Start server** was clicked apply;

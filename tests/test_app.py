@@ -20,7 +20,7 @@ import pytest
 
 import app as web_app
 from conftest import FakeModelManager, write_splat_ply
-from sharp_local_batch import core
+from sharp_local_batch import core, gpu_decimate
 from sharp_local_batch.core import count_ply_vertices
 
 
@@ -98,9 +98,11 @@ def fake_sharp(monkeypatch: pytest.MonkeyPatch) -> FakeSharp:
     return FakeSharp(monkeypatch)
 
 
-def _fake_decimate(calls: list[tuple[Path, int]]):
+def _fake_decimate(calls: list[tuple[Path, int, bool]]):
+    """Stands in for splat-transform; records (path, target, adaptive) per call."""
+
     def decimate(ply_path: Path, target: int, *, adaptive: bool = False) -> bool:
-        calls.append((ply_path, target))
+        calls.append((ply_path, target, adaptive))
         write_splat_ply(ply_path, target)
         return True
 
@@ -187,6 +189,37 @@ def test_parse_export_spz_form(client, value: str | None, expected: bool) -> Non
     data = {} if value is None else {"export_spz": value}
     with web_app.app.test_request_context("/api/generate", method="POST", data=data):
         assert web_app._parse_export_spz_form() is expected
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (None, ("uniform", None)),
+        ("", ("uniform", None)),
+        ("uniform", ("uniform", None)),
+        (" Adaptive ", ("adaptive", None)),
+        ("FAST", ("fast", None)),
+        ("adapative", ("uniform", "decimate must be uniform, adaptive or fast")),
+    ],
+)
+def test_parse_decimation_method_form(client, value: str | None, expected: tuple) -> None:
+    data = {} if value is None else {"decimate": value}
+    with web_app.app.test_request_context("/transform", method="POST", data=data):
+        assert web_app._parse_decimation_method_form() == expected
+
+
+@pytest.mark.parametrize(("default", "expected"), [("fast", "fast"), ("best", "uniform")])
+def test_parse_decimation_method_falls_back_to_batch_window_default(
+    client, monkeypatch: pytest.MonkeyPatch, default: str, expected: str
+) -> None:
+    monkeypatch.setitem(web_app.app.config, "DEFAULT_DECIMATION_METHOD", default)
+    with web_app.app.test_request_context("/transform", method="POST", data={}):
+        assert web_app._parse_decimation_method_form() == (expected, None)
+    # A client that sends the field explicitly overrides the default.
+    with web_app.app.test_request_context(
+        "/transform", method="POST", data={"decimate": "adaptive"}
+    ):
+        assert web_app._parse_decimation_method_form() == ("adaptive", None)
 
 
 # --- health -----------------------------------------------------------------
@@ -322,7 +355,7 @@ def test_transform_returns_ply_bytes(client, fake_sharp: FakeSharp, tmp_path: Pa
 def test_transform_applies_splat_limit(
     client, fake_sharp: FakeSharp, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    calls: list[tuple[Path, int]] = []
+    calls: list[tuple[Path, int, bool]] = []
     # app decimates through core.decimate_ply, which runs splat-transform.
     monkeypatch.setattr(core, "decimate_ply_splat_transform", _fake_decimate(calls))
     resp = client.post(
@@ -331,16 +364,61 @@ def test_transform_applies_splat_limit(
         content_type="multipart/form-data",
     )
     assert resp.status_code == 200
-    assert [target for _, target in calls] == [10]
+    assert [(target, adaptive) for _, target, adaptive in calls] == [(10, False)]
     out = tmp_path / "out.ply"
     out.write_bytes(resp.get_data())
     assert count_ply_vertices(out) == 10
 
 
+@pytest.mark.parametrize(("method", "adaptive"), [("uniform", False), ("adaptive", True)])
+def test_transform_passes_the_method_to_decimate(
+    client, fake_sharp: FakeSharp, monkeypatch: pytest.MonkeyPatch, method: str, adaptive: bool
+) -> None:
+    calls: list[tuple[Path, int, bool]] = []
+    monkeypatch.setattr(core, "decimate_ply_splat_transform", _fake_decimate(calls))
+    resp = client.post(
+        "/transform",
+        data={"file": _image(), "limit_splats": "1", "max_splats": "10", "decimate": method},
+        content_type="multipart/form-data",
+    )
+    assert resp.status_code == 200
+    assert [(target, flag) for _, target, flag in calls] == [(10, adaptive)]
+
+
+def test_transform_fast_runs_the_gpu_merge(
+    client, fake_sharp: FakeSharp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    merged: list[int] = []
+
+    def merge(ply_path: Path, target_count: int) -> None:
+        merged.append(target_count)
+        write_splat_ply(ply_path, target_count)
+
+    monkeypatch.setattr(gpu_decimate, "decimate_sharp_ply", merge)
+    resp = client.post(
+        "/transform",
+        data={"file": _image(), "limit_splats": "1", "max_splats": "10", "decimate": "fast"},
+        content_type="multipart/form-data",
+    )
+    assert resp.status_code == 200
+    assert merged == [10]
+
+
+def test_transform_rejects_unknown_decimate(client, fake_sharp: FakeSharp) -> None:
+    resp = client.post(
+        "/transform",
+        data={"file": _image(), "limit_splats": "1", "max_splats": "10", "decimate": "adapative"},
+        content_type="multipart/form-data",
+    )
+    assert resp.status_code == 400
+    assert resp.get_json() == {"error": "decimate must be uniform, adaptive or fast"}
+    assert fake_sharp.predict_calls == 0
+
+
 def test_transform_skips_limit_when_already_small(
     client, fake_sharp: FakeSharp, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    calls: list[tuple[Path, int]] = []
+    calls: list[tuple[Path, int, bool]] = []
     monkeypatch.setattr(core, "decimate_ply_splat_transform", _fake_decimate(calls))
     resp = client.post(
         "/transform",
@@ -393,7 +471,7 @@ def test_transform_inference_failure_is_500(
 def test_generate_writes_scene_and_lists_it(
     client, fake_sharp: FakeSharp, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    calls: list[tuple[Path, int]] = []
+    calls: list[tuple[Path, int, bool]] = []
     monkeypatch.setattr(core, "decimate_ply_splat_transform", _fake_decimate(calls))
     resp = client.post(
         "/api/generate",
@@ -439,6 +517,40 @@ def test_generate_rejects_bad_limit_without_creating_scene(
     )
     assert resp.status_code == 400
     assert resp.get_json() == {"error": "max_splats must be at least 1"}
+    outputs = tmp_path / "outputs"
+    assert not outputs.exists() or not any(outputs.iterdir())
+
+
+def test_generate_passes_adaptive_to_decimate(
+    client, fake_sharp: FakeSharp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[tuple[Path, int, bool]] = []
+    monkeypatch.setattr(core, "decimate_ply_splat_transform", _fake_decimate(calls))
+    resp = client.post(
+        "/api/generate",
+        data={
+            "file": _image(),
+            "limit_splats": "on",
+            "max_splats": "25",
+            "decimate": "adaptive",
+            "export_spz": "0",
+        },
+        content_type="multipart/form-data",
+    )
+    assert resp.status_code == 200
+    assert [(target, adaptive) for _, target, adaptive in calls] == [(25, True)]
+
+
+def test_generate_rejects_unknown_decimate_without_creating_scene(
+    client, fake_sharp: FakeSharp, tmp_path: Path
+) -> None:
+    resp = client.post(
+        "/api/generate",
+        data={"file": _image(), "limit_splats": "on", "max_splats": "25", "decimate": "best"},
+        content_type="multipart/form-data",
+    )
+    assert resp.status_code == 400
+    assert resp.get_json() == {"error": "decimate must be uniform, adaptive or fast"}
     outputs = tmp_path / "outputs"
     assert not outputs.exists() or not any(outputs.iterdir())
 

@@ -390,15 +390,20 @@ def test_update_tops_up_missing_spz_and_removes_ply(tmp_path: Path, no_inference
     assert not ply.exists()
 
 
+@pytest.mark.parametrize(("method", "adaptive"), [("uniform", False), ("adaptive", True)])
 def test_update_spz_only_decimates_existing_ply(
-    tmp_path: Path, no_inference: None, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    no_inference: None,
+    monkeypatch: pytest.MonkeyPatch,
+    method: str,
+    adaptive: bool,
 ) -> None:
     img = _touch(tmp_path / "a.jpg", 1000)
     ply = write_splat_ply(tmp_path / "a.ply", 30)
-    targets: list[int] = []
+    calls: list[tuple[int, bool]] = []
 
     def decimate(path: Path, target: int, *, adaptive: bool = False) -> bool:
-        targets.append(target)
+        calls.append((target, adaptive))
         write_splat_ply(path, target)
         return True
 
@@ -410,10 +415,11 @@ def test_update_spz_only_decimates_existing_ply(
         spz_only=True,
         limit_splats=True,
         max_splats=10,
+        decimation_method=method,
         remove_ply_after_spz=False,
     )
     assert result.ok
-    assert targets == [10]
+    assert calls == [(10, adaptive)]
     assert (result.splat_count, result.splat_count_full, result.limit_applied) == (10, 30, True)
     assert ply.is_file() and (tmp_path / "a.spz").is_file()
 

@@ -221,17 +221,21 @@ def _parse_export_spz_form() -> bool:
     return flag in ("1", "true", "on", "yes")
 
 
-def _parse_decimation_method_form() -> str:
-    """``decimate`` form field: ``uniform`` (the default), ``adaptive`` or ``fast``.
+def _parse_decimation_method_form() -> tuple[str, Optional[str]]:
+    """``decimate`` form field: (method, error message or None).
 
-    If the client omits it, fall back to the choice in the batch GUI when it
-    started the HTTP server (``DEFAULT_DECIMATION_METHOD``), as the splat
-    limit does. An unknown value is uniform.
+    ``uniform`` (the default), ``adaptive`` or ``fast``; anything else is an
+    error, so a typo does not quietly decimate another way. If the client omits
+    it, fall back to the choice in the batch GUI when it started the HTTP
+    server (``DEFAULT_DECIMATION_METHOD``), as the splat limit does.
     """
     mode = (request.form.get("decimate") or "").strip().lower()
     if not mode:
-        mode = str(app.config.get("DEFAULT_DECIMATION_METHOD") or "uniform")
-    return mode if mode in DECIMATION_METHODS else "uniform"
+        default = app.config.get("DEFAULT_DECIMATION_METHOD")
+        return (default if default in DECIMATION_METHODS else "uniform"), None
+    if mode not in DECIMATION_METHODS:
+        return "uniform", "decimate must be uniform, adaptive or fast"
+    return mode, None
 
 
 @app.route("/favicon.ico")
@@ -461,7 +465,9 @@ def generate() -> Any:
     limit_on, max_splats, limit_err = _parse_splat_limit_form()
     if limit_err:
         return jsonify({"error": limit_err}), 400
-    method = _parse_decimation_method_form()
+    method, decimate_err = _parse_decimation_method_form()
+    if decimate_err:
+        return jsonify({"error": decimate_err}), 400
     do_spz = _parse_export_spz_form()
 
     OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -580,7 +586,10 @@ def transform() -> Any:
     if limit_err:
         gui_log(f"  Failed - {limit_err}")
         return jsonify({"error": limit_err}), 400
-    method = _parse_decimation_method_form()
+    method, decimate_err = _parse_decimation_method_form()
+    if decimate_err:
+        gui_log(f"  Failed - {decimate_err}")
+        return jsonify({"error": decimate_err}), 400
     gui_log(f"Generating splat for {name}…")
     t0 = time.perf_counter()
 
