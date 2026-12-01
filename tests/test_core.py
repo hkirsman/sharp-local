@@ -116,14 +116,31 @@ def test_decimate_command_line_and_result(
     assert core.decimate_ply_splat_transform(scene, 12, timeout_sec=99) is True
 
     (cmd, kwargs), = fake.calls
-    assert cmd[:6] == [str(helper), "-g", "cpu", str(scene), "--decimate", "12"]
-    tmp_out = Path(cmd[6])
+    assert cmd[:3] == [str(helper), "-g", "cpu"]
+    # Spill files go to a temporary folder, not beside the photos, and it is removed.
+    assert cmd[3] == "--scratch-dir"
+    scratch = Path(cmd[4])
+    assert scratch.parent != scene.parent
+    assert not scratch.exists()
+    assert cmd[5:8] == [str(scene), "--decimate", "12"]
+    tmp_out = Path(cmd[8])
     assert tmp_out.parent == scene.parent
     assert tmp_out.name.startswith("._splat_decimated_photo_")
     assert kwargs["timeout"] == 99
     assert kwargs["capture_output"] is True
     assert core.count_ply_vertices(scene) == 12
     assert _leftovers(scene.parent) == []
+
+
+def test_adaptive_decimation_asks_for_decimate_adaptive(
+    helper: Path, scene: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = FakeRun(count=12)
+    monkeypatch.setattr(core.subprocess, "run", fake)
+    assert core.decimate_ply_splat_transform(scene, 12, adaptive=True) is True
+    (cmd, _), = fake.calls
+    assert cmd[5:8] == [str(scene), "--decimate-adaptive", "12"]
+    assert "--decimate" not in cmd
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="no executable bit on Windows")
@@ -380,7 +397,7 @@ def test_update_spz_only_decimates_existing_ply(
     ply = write_splat_ply(tmp_path / "a.ply", 30)
     targets: list[int] = []
 
-    def decimate(path: Path, target: int) -> bool:
+    def decimate(path: Path, target: int, *, adaptive: bool = False) -> bool:
         targets.append(target)
         write_splat_ply(path, target)
         return True

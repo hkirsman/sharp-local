@@ -98,7 +98,7 @@ def fake_sharp(monkeypatch: pytest.MonkeyPatch) -> FakeSharp:
 
 
 def _fake_decimate(calls: list[tuple[Path, int]]):
-    def decimate(ply_path: Path, target: int) -> bool:
+    def decimate(ply_path: Path, target: int, *, adaptive: bool = False) -> bool:
         calls.append((ply_path, target))
         write_splat_ply(ply_path, target)
         return True
