@@ -10,7 +10,7 @@ Sharp Local wraps Apple's [ml-sharp](https://github.com/apple/ml-sharp) (monocul
 
 ```bash
 ./bootstrap.sh          # inits ml-sharp submodule, creates .venv, installs deps
-source .venv/bin/activate   # Windows: .\bootstrap.bat, then .venv\Scripts\activate
+source .venv/bin/activate   # Windows: .\bootstrap.bat, then .venv\Scripts\activate (see docs/windows-setup.md)
 python app.py           # web UI at http://127.0.0.1:8765
 python -m sharp_local_batch          # batch GUI
 python -m sharp_local_batch --cli --folder /path --recursive   # headless

@@ -47,6 +47,11 @@ global `pip install`). Run it again after pulling; it is cheap when nothing
 changed. The commands below assume the venv is active; on Windows,
 `.venv\Scripts\activate` replaces `source .venv/bin/activate`.
 
+`.venv\Scripts\activate` runs `activate.bat` in Command Prompt and
+`Activate.ps1` in PowerShell. If PowerShell says running scripts is disabled
+on this system, allow local scripts once with
+`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, or use Command Prompt.
+
 To set up by hand instead, see [Manual setup](#manual-setup).
 
 ## Run

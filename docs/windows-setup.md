@@ -36,6 +36,15 @@ cd sharp-local
 installs the dependencies into it. The steps it runs are in the README under
 **Manual setup**.
 
+`.venv\Scripts\activate` runs `activate.bat` in Command Prompt and
+`Activate.ps1` in PowerShell. Windows blocks PowerShell scripts by default; if
+PowerShell says running scripts is disabled on this system, run this once and
+activate again (or use Command Prompt):
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
+
 ## Build both `.exe` bundles (shortcut)
 
 From the repo root in **Command Prompt**, or by double‑clicking in Explorer:

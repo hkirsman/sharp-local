@@ -47,3 +47,7 @@ echo Done. Run:
 echo   .venv\Scripts\activate
 echo   python app.py
 echo Then open http://127.0.0.1:8765
+echo.
+echo If PowerShell says running scripts is disabled, run this once, then activate again:
+echo   Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+echo Or activate from Command Prompt instead.
