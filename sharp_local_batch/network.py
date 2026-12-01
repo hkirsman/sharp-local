@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import ipaddress
 import os
 import re
@@ -69,6 +70,79 @@ def _interface_addresses() -> list[tuple[str, str]]:
     return pairs
 
 
+class _IpAddrRow(ctypes.Structure):
+    """MIB_IPADDRROW, one row of GetIpAddrTable."""
+
+    _fields_ = [
+        ("addr", ctypes.c_ubyte * 4),  # network byte order
+        ("index", ctypes.c_uint32),
+        ("mask", ctypes.c_uint32),
+        ("bcast_addr", ctypes.c_uint32),
+        ("reasm_size", ctypes.c_uint32),
+        ("unused", ctypes.c_uint16),
+        ("type", ctypes.c_uint16),
+    ]
+
+
+class _IfRow2(ctypes.Structure):
+    """MIB_IF_ROW2, filled in by GetIfEntry2. Must be exactly 1352 bytes."""
+
+    _fields_ = [
+        ("luid", ctypes.c_uint64),
+        ("index", ctypes.c_uint32),
+        ("guid", ctypes.c_ubyte * 16),
+        ("alias", ctypes.c_wchar * 257),
+        ("description", ctypes.c_wchar * 257),
+        ("physical_address_length", ctypes.c_uint32),
+        ("physical_address", ctypes.c_ubyte * 32),
+        ("permanent_physical_address", ctypes.c_ubyte * 32),
+        ("mtu", ctypes.c_uint32),
+        ("type", ctypes.c_uint32),
+        ("tunnel_type", ctypes.c_int32),
+        ("media_type", ctypes.c_int32),
+        ("physical_medium_type", ctypes.c_int32),
+        ("access_type", ctypes.c_int32),
+        ("direction_type", ctypes.c_int32),
+        ("flags", ctypes.c_ubyte),  # bit 0 HardwareInterface, bit 2 ConnectorPresent
+        ("oper_status", ctypes.c_int32),
+        ("admin_status", ctypes.c_int32),
+        ("media_connect_state", ctypes.c_int32),
+        ("network_guid", ctypes.c_ubyte * 16),
+        ("connection_type", ctypes.c_int32),
+        ("counters", ctypes.c_uint64 * 20),  # link speeds and traffic counters
+    ]
+
+
+_CONNECTOR_PRESENT = 0x4
+
+
+def _windows_physical_addresses() -> list[str] | None:
+    """IPv4 addresses of Windows' Wi-Fi and Ethernet adapters; None if they cannot be read.
+
+    An adapter with a connector present is a network card. VPN, Hyper-V (WSL, Docker)
+    and VirtualBox adapters have none: the test `Get-NetAdapter -Physical` makes. Read
+    through the IP Helper API, since PowerShell takes seconds to start and ipconfig's
+    output follows the system language.
+    """
+    try:
+        iphlpapi = ctypes.WinDLL("iphlpapi")  # type: ignore[attr-defined]
+        size = ctypes.c_uint32(0)
+        iphlpapi.GetIpAddrTable(None, ctypes.byref(size), False)
+        buf = ctypes.create_string_buffer(size.value)
+        if iphlpapi.GetIpAddrTable(buf, ctypes.byref(size), False) != 0:
+            return None
+        count = ctypes.c_uint32.from_buffer(buf).value
+        rows = (_IpAddrRow * count).from_buffer(buf, ctypes.sizeof(ctypes.c_uint32))
+        found: list[str] = []
+        for row in rows:
+            entry = _IfRow2(index=row.index)
+            if iphlpapi.GetIfEntry2(ctypes.byref(entry)) == 0 and entry.flags & _CONNECTOR_PRESENT:
+                found.append(socket.inet_ntoa(bytes(row.addr)))
+        return found
+    except (AttributeError, OSError, ValueError):
+        return None
+
+
 def _default_route_address() -> str | None:
     """The address the system would send from; connecting a UDP socket sends nothing."""
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
@@ -85,17 +159,23 @@ def lan_addresses() -> list[str]:
     # Addresses of VPNs, tunnels and bridges: never shown, even as the last resort.
     skipped: set[str] = set()
     if sys.platform == "win32":
-        # No ifconfig; the host name resolves to every adapter's address, VPN adapters
-        # included, in no useful order. The address Windows sends from goes first, so the
-        # Wi-Fi or Ethernet address is shown even when a VPN adds more. Telling VPN adapters
-        # apart would mean parsing ipconfig, whose output follows the system language.
+        # No ifconfig. The address Windows sends from goes first: with Wi-Fi and Ethernet
+        # both connected, it is the one in use.
         route = _default_route_address()
-        found = [route] if route else []
-        try:
-            infos = socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
-            found += [str(info[4][0]) for info in infos]
-        except OSError:
-            pass
+        physical = [ip for ip in _windows_physical_addresses() or [] if _is_lan(ip)]
+        if physical:
+            found = sorted(physical, key=lambda ip: ip != route)
+        else:
+            # No network card with a LAN address, or the list cannot be read: the host
+            # name resolves to every adapter's address, VPN and virtual ones included, in
+            # no useful order. The sending address first, so Wi-Fi or Ethernet is still
+            # shown when a VPN adds more.
+            found = [route] if route else []
+            try:
+                infos = socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
+                found += [str(info[4][0]) for info in infos]
+            except OSError:
+                pass
     else:
         pairs: list[tuple[str, str]] = []
         for iface, ip in _interface_addresses():

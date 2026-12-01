@@ -7,8 +7,10 @@ machine running the tests.
 
 from __future__ import annotations
 
+import ctypes
 import socket
 import subprocess
+import sys
 import types
 from typing import Any
 
@@ -221,9 +223,17 @@ def test_lan_addresses_fall_back_to_the_default_route(
     assert network.lan_addresses() == expected
 
 
-def _windows(monkeypatch: pytest.MonkeyPatch, ips: tuple[str, ...] | None) -> None:
-    """Windows, where the host name resolves to [ips] (None: the lookup fails)."""
+def _windows(
+    monkeypatch: pytest.MonkeyPatch,
+    ips: tuple[str, ...] | None,
+    physical: list[str] | None = None,
+) -> None:
+    """Windows, where the host name resolves to [ips] (None: the lookup fails).
+
+    [physical] is what the network card list gives; None, it cannot be read.
+    """
     monkeypatch.setattr(network, "sys", types.SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(network, "_windows_physical_addresses", lambda: physical)
     monkeypatch.setattr(network.socket, "gethostname", lambda: "pc")
 
     def _getaddrinfo(host: str, port: Any, family: int) -> list[tuple[Any, ...]]:
@@ -259,6 +269,42 @@ def test_lan_addresses_on_windows_without_the_host_name(
     _windows(monkeypatch, None)
     monkeypatch.setattr(network, "_default_route_address", lambda: "192.168.1.7")
     assert network.lan_addresses() == ["192.168.1.7"]
+
+
+def test_lan_addresses_on_windows_list_only_network_cards(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Hyper-V's Default Switch and a VPN resolve from the host name too; only the Wi-Fi
+    # card is listed.
+    _windows(monkeypatch, ("172.27.192.1", "10.5.0.2", "192.168.1.129"), ["192.168.1.129"])
+    monkeypatch.setattr(network, "_default_route_address", lambda: "10.5.0.2")
+    assert network.lan_addresses() == ["192.168.1.129"]
+
+
+def test_lan_addresses_on_windows_put_the_card_in_use_first(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _windows(monkeypatch, (), ["192.168.1.20", "192.168.1.129"])
+    monkeypatch.setattr(network, "_default_route_address", lambda: "192.168.1.129")
+    assert network.lan_addresses() == ["192.168.1.129", "192.168.1.20"]
+
+
+@pytest.mark.parametrize("physical", [None, [], ["169.254.31.202"]])
+def test_lan_addresses_on_windows_fall_back_to_the_host_name(
+    monkeypatch: pytest.MonkeyPatch, physical: list[str] | None
+) -> None:
+    # The card list cannot be read, is empty, or has only a link-local address.
+    _windows(monkeypatch, ("172.27.192.1", "192.168.1.129"), physical)
+    monkeypatch.setattr(network, "_default_route_address", lambda: "192.168.1.129")
+    assert network.lan_addresses() == ["192.168.1.129", "172.27.192.1"]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the Windows API structs")
+def test_windows_card_list_reads() -> None:
+    assert ctypes.sizeof(network._IfRow2) == 1352
+    found = network._windows_physical_addresses()
+    assert found is not None
+    assert all(socket.inet_aton(ip) for ip in found)
 
 
 def test_server_status_local_only(monkeypatch: pytest.MonkeyPatch) -> None:
