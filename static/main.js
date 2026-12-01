@@ -13,6 +13,7 @@ const sceneSelect = document.getElementById("sceneSelect");
 const btnFullscreen = document.getElementById("btnFullscreen");
 const splatScale = document.getElementById("splatScale");
 const limitSplatsCheck = document.getElementById("limitSplatsCheck");
+const decimateSelect = document.getElementById("decimateSelect");
 const maxSplatsInput = document.getElementById("maxSplatsInput");
 const exportSpzCheck = document.getElementById("exportSpzCheck");
 const splatInfo = document.getElementById("splatInfo");
@@ -599,6 +600,7 @@ fileInput.addEventListener("change", () => {
 function syncMaxSplatsInputDisabled() {
   if (!limitSplatsCheck || !maxSplatsInput) return;
   maxSplatsInput.disabled = !limitSplatsCheck.checked;
+  if (decimateSelect) decimateSelect.disabled = !limitSplatsCheck.checked;
 }
 
 limitSplatsCheck.addEventListener("change", syncMaxSplatsInputDisabled);
@@ -617,6 +619,7 @@ btnGenerate.addEventListener("click", async () => {
     const raw = parseInt(maxSplatsInput.value, 10);
     const n = Number.isFinite(raw) && raw >= 1 ? Math.min(raw, 10_000_000) : 500_000;
     fd.append("max_splats", String(n));
+    fd.append("decimate", decimateSelect?.value === "adaptive" ? "adaptive" : "uniform");
   }
   fd.append("export_spz", exportSpzCheck.checked ? "1" : "0");
   setStatus("Generating…", "working");

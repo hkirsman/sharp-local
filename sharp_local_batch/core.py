@@ -215,9 +215,18 @@ def resolve_splat_transform_exe() -> Optional[Path]:
 
 
 def decimate_ply_splat_transform(
-    ply_path: Path, target_count: int, timeout_sec: int = 7200
+    ply_path: Path,
+    target_count: int,
+    timeout_sec: int = 7200,
+    *,
+    adaptive: bool = False,
 ) -> bool:
-    """Decimate PLY in place via PlayCanvas splat-transform CLI."""
+    """Decimate PLY in place via PlayCanvas splat-transform CLI.
+
+    Uniform (``--decimate``) removes splats at the same rate everywhere;
+    ``adaptive`` (``--decimate-adaptive``) removes more where little detail is
+    lost, which suits mixed-scale scenes such as a subject against sky.
+    """
     exe_path = resolve_splat_transform_exe()
     if not exe_path:
         LOGGER.warning(
@@ -241,15 +250,21 @@ def decimate_ply_splat_transform(
     )
     os.close(tmp_fd)
     tmp_out = Path(tmp_name)
+    scratch: Optional[str] = None
     try:
         tmp_out.unlink(missing_ok=True)
+        # Spill files default to the output's directory, which is beside the user's
+        # photos or in the mirror folder; keep them in a temporary one instead.
+        scratch = tempfile.mkdtemp(prefix="sharp-decimate-")
         # Bundled helper stubs webgpu; -g cpu selects the CPU decimate path.
         cmd = [
             exe,
             "-g",
             "cpu",
+            "--scratch-dir",
+            scratch,
             str(ply_path),
-            "--decimate",
+            "--decimate-adaptive" if adaptive else "--decimate",
             str(target_count),
             str(tmp_out),
         ]
@@ -286,6 +301,9 @@ def decimate_ply_splat_transform(
         LOGGER.warning("splat-transform output handling failed: %s", e)
         tmp_out.unlink(missing_ok=True)
         return False
+    finally:
+        if scratch is not None:
+            shutil.rmtree(scratch, ignore_errors=True)
 
 
 def export_ply_to_spz(ply_path: Path, spz_path: Path) -> bool:
@@ -564,6 +582,7 @@ def process_image_to_sidecar_ply(
     *,
     limit_splats: bool = False,
     max_splats: Optional[int] = None,
+    adaptive_decimation: bool = False,
     ply_output_path: Optional[Path] = None,
     export_spz: bool = True,
     remove_ply_after_spz: bool = True,
@@ -624,7 +643,7 @@ def process_image_to_sidecar_ply(
     decimate_error: Optional[str] = None
 
     if limit_splats and max_splats is not None and splat_count_full > max_splats:
-        if decimate_ply_splat_transform(ply_path, max_splats):
+        if decimate_ply_splat_transform(ply_path, max_splats, adaptive=adaptive_decimation):
             splat_count = count_ply_vertices(ply_path)
             limit_applied = splat_count < splat_count_full
         else:
@@ -698,6 +717,7 @@ def update_ply_sidecar(
     skip_up_to_date: bool,
     limit_splats: bool = False,
     max_splats: Optional[int] = None,
+    adaptive_decimation: bool = False,
     ply_output_path: Optional[Path] = None,
     export_spz: bool = True,
     spz_only: bool = False,
@@ -732,6 +752,7 @@ def update_ply_sidecar(
         skip_up_to_date=skip_up_to_date,
         limit_splats=limit_splats,
         max_splats=max_splats,
+        adaptive_decimation=adaptive_decimation,
         ply_output_path=ply_output_path,
         export_spz=export_spz,
         spz_only=spz_only,
@@ -746,6 +767,7 @@ def _update_ply_sidecar_inner(
     skip_up_to_date: bool,
     limit_splats: bool = False,
     max_splats: Optional[int] = None,
+    adaptive_decimation: bool = False,
     ply_output_path: Optional[Path] = None,
     export_spz: bool = True,
     spz_only: bool = False,
@@ -775,6 +797,7 @@ def _update_ply_sidecar_inner(
                 image_path,
                 limit_splats=limit_splats,
                 max_splats=max_splats,
+                adaptive_decimation=adaptive_decimation,
                 ply_output_path=ply_path,
                 export_spz=export_spz,
                 remove_ply_after_spz=remove_ply_after_spz,
@@ -817,7 +840,7 @@ def _update_ply_sidecar_inner(
             and splat_count_full is not None
             and splat_count_full > max_splats
         ):
-            if decimate_ply_splat_transform(ply_path, max_splats):
+            if decimate_ply_splat_transform(ply_path, max_splats, adaptive=adaptive_decimation):
                 splat_count = count_ply_vertices(ply_path)
                 limit_applied = (
                     splat_count is not None and splat_count < splat_count_full
@@ -937,6 +960,7 @@ def _update_ply_sidecar_inner(
         image_path,
         limit_splats=limit_splats,
         max_splats=max_splats,
+        adaptive_decimation=adaptive_decimation,
         ply_output_path=ply_path,
         export_spz=export_spz,
         remove_ply_after_spz=remove_ply_after_spz,

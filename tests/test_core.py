@@ -116,13 +116,47 @@ def test_decimate_command_line_and_result(
     assert core.decimate_ply_splat_transform(scene, 12, timeout_sec=99) is True
 
     (cmd, kwargs), = fake.calls
-    assert cmd[:6] == [str(helper), "-g", "cpu", str(scene), "--decimate", "12"]
-    tmp_out = Path(cmd[6])
+    assert cmd[:3] == [str(helper), "-g", "cpu"]
+    # Spill files go to a temporary folder, not beside the photos, and it is removed.
+    assert cmd[3] == "--scratch-dir"
+    scratch = Path(cmd[4])
+    assert scratch.parent != scene.parent
+    assert not scratch.exists()
+    assert cmd[5:8] == [str(scene), "--decimate", "12"]
+    tmp_out = Path(cmd[8])
     assert tmp_out.parent == scene.parent
     assert tmp_out.name.startswith("._splat_decimated_photo_")
     assert kwargs["timeout"] == 99
     assert kwargs["capture_output"] is True
     assert core.count_ply_vertices(scene) == 12
+    assert _leftovers(scene.parent) == []
+
+
+def test_adaptive_decimation_asks_for_decimate_adaptive(
+    helper: Path, scene: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = FakeRun(count=12)
+    monkeypatch.setattr(core.subprocess, "run", fake)
+    assert core.decimate_ply_splat_transform(scene, 12, adaptive=True) is True
+    (cmd, _), = fake.calls
+    assert cmd[5:8] == [str(scene), "--decimate-adaptive", "12"]
+    assert "--decimate" not in cmd
+
+
+def test_decimate_without_a_temporary_folder_cleans_up(
+    helper: Path, scene: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_temp_dir(**_kwargs: object) -> str:
+        raise OSError("No usable temporary directory found")
+
+    monkeypatch.setattr(core.tempfile, "mkdtemp", no_temp_dir)
+    run = FakeRun()
+    monkeypatch.setattr(core.subprocess, "run", run)
+    before = scene.read_bytes()
+
+    assert core.decimate_ply_splat_transform(scene, 5) is False
+    assert run.calls == []
+    assert scene.read_bytes() == before
     assert _leftovers(scene.parent) == []
 
 
@@ -373,15 +407,16 @@ def test_update_tops_up_missing_spz_and_removes_ply(tmp_path: Path, no_inference
     assert not ply.exists()
 
 
+@pytest.mark.parametrize("adaptive", [False, True], ids=["uniform", "adaptive"])
 def test_update_spz_only_decimates_existing_ply(
-    tmp_path: Path, no_inference: None, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, no_inference: None, monkeypatch: pytest.MonkeyPatch, adaptive: bool
 ) -> None:
     img = _touch(tmp_path / "a.jpg", 1000)
     ply = write_splat_ply(tmp_path / "a.ply", 30)
-    targets: list[int] = []
+    calls: list[tuple[int, bool]] = []
 
-    def decimate(path: Path, target: int) -> bool:
-        targets.append(target)
+    def decimate(path: Path, target: int, *, adaptive: bool = False) -> bool:
+        calls.append((target, adaptive))
         write_splat_ply(path, target)
         return True
 
@@ -393,10 +428,11 @@ def test_update_spz_only_decimates_existing_ply(
         spz_only=True,
         limit_splats=True,
         max_splats=10,
+        adaptive_decimation=adaptive,
         remove_ply_after_spz=False,
     )
     assert result.ok
-    assert targets == [10]
+    assert calls == [(10, adaptive)]
     assert (result.splat_count, result.splat_count_full, result.limit_applied) == (10, 30, True)
     assert ply.is_file() and (tmp_path / "a.spz").is_file()
 

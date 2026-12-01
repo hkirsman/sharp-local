@@ -44,6 +44,7 @@ class SharpBatchGui:
         self._force_all_var = tk.BooleanVar(value=False)
         self._limit_var = tk.BooleanVar(value=False)
         self._max_splats_var = tk.StringVar(value="500000")
+        self._method_var = tk.StringVar(value="Uniform")
         self._skip_up_to_date_var = tk.BooleanVar(value=True)
         self._spz_var = tk.BooleanVar(value=True)
         self._spz_only_var = tk.BooleanVar(value=False)
@@ -62,6 +63,7 @@ class SharpBatchGui:
         self._opts_lock = threading.Lock()
         self._snap_lim = False
         self._snap_max: int | None = None
+        self._snap_adaptive = False
         self._snap_skip = True
         self._snap_spz = True
         self._snap_spz_only = False
@@ -98,6 +100,7 @@ class SharpBatchGui:
             "force_all": self._force_all_var.get(),
             "limit_splats": self._limit_var.get(),
             "max_splats": self._max_splats_var.get().strip() or "500000",
+            "adaptive_decimation": self._adaptive_selected(),
             "skip_up_to_date": self._skip_up_to_date_var.get(),
             "export_spz": self._spz_var.get(),
             "spz_only": self._spz_only_var.get(),
@@ -126,6 +129,7 @@ class SharpBatchGui:
         self._force_all_var.set(bool(d.get("force_all", False)))
         self._limit_var.set(bool(d.get("limit_splats", False)))
         self._max_splats_var.set(str(d.get("max_splats", "500000")))
+        self._method_var.set("Adaptive" if d.get("adaptive_decimation", False) else "Uniform")
         self._skip_up_to_date_var.set(bool(d.get("skip_up_to_date", True)))
         self._spz_var.set(bool(d.get("export_spz", True)))
         self._spz_only_var.set(bool(d.get("spz_only", False)))
@@ -287,6 +291,15 @@ class SharpBatchGui:
         ttk.Label(row3, text="Max splats").pack(side=tk.LEFT, padx=(8, 4))
         self._max_entry = ttk.Entry(row3, textvariable=self._max_splats_var, width=14)
         self._max_entry.pack(side=tk.LEFT, padx=(0, 8))
+        ttk.Label(row3, text="Method").pack(side=tk.LEFT, padx=(0, 4))
+        self._method_combo = ttk.Combobox(
+            row3,
+            textvariable=self._method_var,
+            values=("Uniform", "Adaptive"),
+            state="readonly",
+            width=9,
+        )
+        self._method_combo.pack(side=tk.LEFT, padx=(0, 8))
         self._skip_cb = ttk.Checkbutton(
             row3,
             text="Skip up-to-date PLY",
@@ -404,6 +417,10 @@ class SharpBatchGui:
     def _sync_limit_widgets(self) -> None:
         on = self._limit_var.get()
         self._max_entry.configure(state=tk.NORMAL if on else "disabled")
+        self._method_combo.configure(state="readonly" if on else "disabled")
+
+    def _adaptive_selected(self) -> bool:
+        return self._method_var.get() == "Adaptive"
 
     def _on_spz_only_toggle(self) -> None:
         if self._spz_only_var.get():
@@ -487,6 +504,7 @@ class SharpBatchGui:
         with self._opts_lock:
             self._snap_lim = bool(lim)
             self._snap_max = mx if lim else None
+            self._snap_adaptive = self._adaptive_selected()
             self._snap_skip = skip
             self._snap_spz = spz
             self._snap_spz_only = spz_only
@@ -867,6 +885,7 @@ class SharpBatchGui:
         port = 8765
         host, status = server_status(port, bool(self._lan_var.get()))
         limit_default = bool(self._limit_var.get())
+        adaptive_default = self._adaptive_selected()
         max_s: int | None = None
         try:
             n = int(self._max_splats_var.get().strip())
@@ -879,6 +898,7 @@ class SharpBatchGui:
         OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
         app.config["DEFAULT_LIMIT_SPLATS"] = limit_default
         app.config["DEFAULT_MAX_SPLATS"] = max_s
+        app.config["DEFAULT_ADAPTIVE_DECIMATION"] = adaptive_default
         try:
             httpd = create_wsgi_server(host, port)
         except OSError as exc:
@@ -900,7 +920,8 @@ class SharpBatchGui:
         for line in status.splitlines():
             self._log_line(f"--- {line} ---")
         if limit_default and max_s is not None:
-            self._log_line(f"Splat limit: {max_s:,}")
+            method = "adaptive" if adaptive_default else "uniform"
+            self._log_line(f"Splat limit: {max_s:,} ({method})")
 
         def _run() -> None:
             set_gui_log_sink(_server_log_sink)
@@ -1026,6 +1047,7 @@ class SharpBatchGui:
             with self._opts_lock:
                 lim = self._snap_lim
                 max_s = self._snap_max
+                adaptive = self._snap_adaptive
                 skip = self._snap_skip
                 spz = self._snap_spz
                 spz_only = self._snap_spz_only
@@ -1054,6 +1076,7 @@ class SharpBatchGui:
                 skip_up_to_date=skip,
                 limit_splats=lim,
                 max_splats=max_s if lim else None,
+                adaptive_decimation=adaptive,
                 ply_output_path=ply_target,
                 export_spz=spz,
                 spz_only=spz_only,
