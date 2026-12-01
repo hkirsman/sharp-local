@@ -125,6 +125,8 @@ def main() -> None:
     evecs[..., :, 2] *= torch.sign(torch.linalg.det(evecs))[..., None]
     ms = evals.clamp_min(1e-20).sqrt().float().to(dev)
     mq = mat_to_quat(evecs.float()).to(dev)
+    # Shrink before choosing opacity, so OPACITY=area conserves the final area.
+    ms = ms * float(os.environ.get("SHRINK", "1"))
     mode = os.environ.get("OPACITY", "mean")
     balpha = blocks(alpha)[chosen]
     if mode == "area":  # covered area conserved, kept below 1
@@ -134,8 +136,6 @@ def main() -> None:
         malpha = (w[chosen] * balpha).sum(1).clamp(1e-4, 0.995)
     else:  # max
         malpha = balpha.max(1).values.clamp(1e-4, 0.995)
-    shrink = float(os.environ.get("SHRINK", "1"))
-    ms = ms * shrink
 
     merged = torch.cat([
         mmu[chosen], mcol[chosen], torch.logit(malpha)[:, None], ms.log(), mq,
