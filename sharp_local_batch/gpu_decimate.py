@@ -115,6 +115,23 @@ def _merge_level(a, side: int, need: Optional[int]):  # noqa: ANN001, ANN202
     return torch.cat([blocks(a)[keep].reshape(-1, a.shape[1]), merged], 0)
 
 
+def _is_grid(xyz: np.ndarray, side: int) -> bool:
+    """Whether ``xyz`` (``LAYERS * side * side`` positions) is laid out as SHARP's grid.
+
+    A merge joins row and column neighbours, so neighbours along both axes must
+    be far closer than random pairs; a file with its rows or columns reordered
+    fails here instead of merging unrelated splats.
+    """
+    grid = xyz.reshape(LAYERS, side, side, 3)
+    # Every 8th column / row is enough for a median and keeps this off the critical path.
+    cols, rows = grid[:, :, ::8], grid[:, ::8]
+    along_rows = np.median(np.linalg.norm(cols[:, 1:] - cols[:, :-1], axis=-1))
+    along_cols = np.median(np.linalg.norm(rows[:, :, 1:] - rows[:, :, :-1], axis=-1))
+    pick = np.random.default_rng(0).integers(0, len(xyz), (2, 100_000))
+    random_pair = np.median(np.linalg.norm(xyz[pick[0]] - xyz[pick[1]], axis=-1))
+    return bool(max(along_rows, along_cols) < random_pair / 20)
+
+
 def _gpu_device(torch) -> Optional[str]:  # noqa: ANN001 - the torch module
     """CUDA first, as ``core.get_predictor`` picks it, then Apple's MPS; None without either."""
     if torch.cuda.is_available():
@@ -151,17 +168,12 @@ def decimate_sharp_ply(ply_path: Path, target_count: int) -> Optional[str]:
         if n <= target_count:
             return "already at or under the target"
 
+        xyz = np.stack([v["x"], v["y"], v["z"]], 1).astype(np.float32)
+        if not _is_grid(xyz, side):
+            return "splats are not laid out as SHARP's grid"
+
         dev = torch.device(device)
         a = torch.from_numpy(np.stack([v[f] for f in FIELDS], 1).astype(np.float32)).to(dev)
-
-        # Grid neighbours are far closer than random pairs, or this is not the grid.
-        mu = a[:, 0:3]
-        grid = mu.reshape(LAYERS, side, side, 3)
-        step = (grid[:, :, 1:] - grid[:, :, :-1]).norm(dim=-1).median()
-        gen = torch.Generator().manual_seed(0)
-        pick = torch.randint(0, n, (2, 100_000), generator=gen).to(dev)
-        if not step < (mu[pick[0]] - mu[pick[1]]).norm(dim=-1).median() / 20:
-            return "splats are not laid out as SHARP's grid"
 
         levels = 0
         while True:
