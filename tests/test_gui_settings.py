@@ -29,7 +29,7 @@ def test_save_and_load_round_trip(settings_file: Path) -> None:
         "recursive": False,
         "limit_splats": True,
         "max_splats": "250000",
-        "adaptive_decimation": True,
+        "decimation_method": "fast",
         "mirror": True,
         "output_mirror": "/Volumes/Splats",
     }
@@ -104,7 +104,7 @@ def test_wrong_types_fall_back_per_key(settings_file: Path) -> None:
                 "force_all": 1,  # 0/1 accepted as bool
                 "export_spz": 0,
                 "limit_splats": 2,  # out of range: default kept
-                "adaptive_decimation": "adaptive",  # string, not a bool: default kept
+                "decimation_method": "best",  # not a method: default kept
                 "folder": 42,  # not a string: default kept
                 "max_splats": 300000,  # int, not the string the UI stores
                 "output_mirror": "/Volumes/Out",

@@ -19,6 +19,7 @@ from sharp_local_batch.gui_settings import (
     save_batch_gui_settings,
 )
 from sharp_local_batch.core import (
+    DECIMATION_METHODS,
     PHOTOS_LIBRARY_MIRROR_HELP,
     PlySidecarResult,
     default_macos_photos_library_path,
@@ -29,6 +30,9 @@ from sharp_local_batch.core import (
     update_ply_sidecar,
 )
 from sharp_local_batch.network import server_status
+
+
+METHOD_LABELS = ("Uniform", "Adaptive", "Fast (GPU, experimental)")
 
 
 class SharpBatchGui:
@@ -63,7 +67,7 @@ class SharpBatchGui:
         self._opts_lock = threading.Lock()
         self._snap_lim = False
         self._snap_max: int | None = None
-        self._snap_adaptive = False
+        self._snap_method = "uniform"
         self._snap_skip = True
         self._snap_spz = True
         self._snap_spz_only = False
@@ -100,7 +104,7 @@ class SharpBatchGui:
             "force_all": self._force_all_var.get(),
             "limit_splats": self._limit_var.get(),
             "max_splats": self._max_splats_var.get().strip() or "500000",
-            "adaptive_decimation": self._adaptive_selected(),
+            "decimation_method": self._decimation_method(),
             "skip_up_to_date": self._skip_up_to_date_var.get(),
             "export_spz": self._spz_var.get(),
             "spz_only": self._spz_only_var.get(),
@@ -129,7 +133,8 @@ class SharpBatchGui:
         self._force_all_var.set(bool(d.get("force_all", False)))
         self._limit_var.set(bool(d.get("limit_splats", False)))
         self._max_splats_var.set(str(d.get("max_splats", "500000")))
-        self._method_var.set("Adaptive" if d.get("adaptive_decimation", False) else "Uniform")
+        method = str(d.get("decimation_method", "uniform"))
+        self._method_var.set(METHOD_LABELS[DECIMATION_METHODS.index(method)] if method in DECIMATION_METHODS else METHOD_LABELS[0])
         self._skip_up_to_date_var.set(bool(d.get("skip_up_to_date", True)))
         self._spz_var.set(bool(d.get("export_spz", True)))
         self._spz_only_var.set(bool(d.get("spz_only", False)))
@@ -295,9 +300,9 @@ class SharpBatchGui:
         self._method_combo = ttk.Combobox(
             row3,
             textvariable=self._method_var,
-            values=("Uniform", "Adaptive"),
+            values=METHOD_LABELS,
             state="readonly",
-            width=9,
+            width=24,
         )
         self._method_combo.pack(side=tk.LEFT, padx=(0, 8))
         self._skip_cb = ttk.Checkbutton(
@@ -389,7 +394,7 @@ class SharpBatchGui:
         hint = (
             "PLY next to each image when mirror output is off; with mirror on, PLY goes "
             "under the target folder for mirror. Optional Limit splat count uses "
-            "PlayCanvas splat-transform (pairwise merge): "
+            "PlayCanvas splat-transform (Uniform, Adaptive) or a GPU merge (Fast): "
             "https://github.com/playcanvas/splat-transform"
         )
         foot = ttk.Label(root_f, text=hint, wraplength=560, foreground="#666")
@@ -419,8 +424,9 @@ class SharpBatchGui:
         self._max_entry.configure(state=tk.NORMAL if on else "disabled")
         self._method_combo.configure(state="readonly" if on else "disabled")
 
-    def _adaptive_selected(self) -> bool:
-        return self._method_var.get() == "Adaptive"
+    def _decimation_method(self) -> str:
+        label = self._method_var.get()
+        return DECIMATION_METHODS[METHOD_LABELS.index(label)] if label in METHOD_LABELS else "uniform"
 
     def _on_spz_only_toggle(self) -> None:
         if self._spz_only_var.get():
@@ -504,7 +510,7 @@ class SharpBatchGui:
         with self._opts_lock:
             self._snap_lim = bool(lim)
             self._snap_max = mx if lim else None
-            self._snap_adaptive = self._adaptive_selected()
+            self._snap_method = self._decimation_method()
             self._snap_skip = skip
             self._snap_spz = spz
             self._snap_spz_only = spz_only
@@ -885,7 +891,7 @@ class SharpBatchGui:
         port = 8765
         host, status = server_status(port, bool(self._lan_var.get()))
         limit_default = bool(self._limit_var.get())
-        adaptive_default = self._adaptive_selected()
+        method_default = self._decimation_method()
         max_s: int | None = None
         try:
             n = int(self._max_splats_var.get().strip())
@@ -898,7 +904,7 @@ class SharpBatchGui:
         OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
         app.config["DEFAULT_LIMIT_SPLATS"] = limit_default
         app.config["DEFAULT_MAX_SPLATS"] = max_s
-        app.config["DEFAULT_ADAPTIVE_DECIMATION"] = adaptive_default
+        app.config["DEFAULT_DECIMATION_METHOD"] = method_default
         try:
             httpd = create_wsgi_server(host, port)
         except OSError as exc:
@@ -920,8 +926,7 @@ class SharpBatchGui:
         for line in status.splitlines():
             self._log_line(f"--- {line} ---")
         if limit_default and max_s is not None:
-            method = "adaptive" if adaptive_default else "uniform"
-            self._log_line(f"Splat limit: {max_s:,} ({method})")
+            self._log_line(f"Splat limit: {max_s:,} ({method_default})")
 
         def _run() -> None:
             set_gui_log_sink(_server_log_sink)
@@ -1047,7 +1052,7 @@ class SharpBatchGui:
             with self._opts_lock:
                 lim = self._snap_lim
                 max_s = self._snap_max
-                adaptive = self._snap_adaptive
+                method = self._snap_method
                 skip = self._snap_skip
                 spz = self._snap_spz
                 spz_only = self._snap_spz_only
@@ -1076,7 +1081,7 @@ class SharpBatchGui:
                 skip_up_to_date=skip,
                 limit_splats=lim,
                 max_splats=max_s if lim else None,
-                adaptive_decimation=adaptive,
+                decimation_method=method,
                 ply_output_path=ply_target,
                 export_spz=spz,
                 spz_only=spz_only,

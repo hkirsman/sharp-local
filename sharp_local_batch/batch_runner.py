@@ -214,7 +214,7 @@ def worker_loop(
     export_spz: bool = True,
     spz_only: bool = False,
     remove_ply_after_spz: bool = True,
-    adaptive_decimation: bool = False,
+    decimation_method: str = "uniform",
 ) -> None:
     """Drain ``job_q`` until ``None`` sentinel or ``stop_event``."""
     while True:
@@ -256,7 +256,7 @@ def worker_loop(
                 skip_up_to_date=skip_up_to_date,
                 limit_splats=limit_splats,
                 max_splats=max_splats,
-                adaptive_decimation=adaptive_decimation,
+                decimation_method=decimation_method,
                 ply_output_path=ply_target,
                 export_spz=export_spz,
                 spz_only=spz_only,

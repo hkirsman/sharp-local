@@ -306,6 +306,53 @@ def decimate_ply_splat_transform(
             shutil.rmtree(scratch, ignore_errors=True)
 
 
+DECIMATION_METHODS = ("uniform", "adaptive", "fast")
+
+
+@dataclass(frozen=True)
+class DecimateResult:
+    """Outcome of :func:`decimate_ply` for logging and HTTP meta."""
+
+    ok: bool
+    method_used: str
+    fallback_reason: Optional[str] = None
+
+    def note(self) -> str:
+        """Short phrase for batch / HTTP logs (empty when nothing ran)."""
+        if not self.ok and not self.fallback_reason:
+            return ""
+        if self.fallback_reason:
+            return f"{self.method_used}; Fast skipped: {self.fallback_reason}"
+        return self.method_used
+
+
+def decimate_ply(
+    ply_path: Path, target_count: int, method: str = "uniform"
+) -> DecimateResult:
+    """Decimate PLY in place with ``method`` (one of :data:`DECIMATION_METHODS`).
+
+    ``fast`` merges SHARP's splat grid on the GPU (experimental); when the file
+    is not laid out as that grid or the merge fails, uniform runs instead.
+    """
+    if method == "fast":
+        from sharp_local_batch.gpu_decimate import decimate_sharp_ply
+
+        # The merge runs on the GPU, and the web server answers requests in
+        # threads: take turns with inference like every other GPU job.
+        with PREDICT_LOCK:
+            reason = decimate_sharp_ply(ply_path, target_count)
+        if reason is None:
+            return DecimateResult(ok=True, method_used="fast")
+        LOGGER.warning("Fast decimation not used (%s); using uniform", reason)
+        ok = decimate_ply_splat_transform(ply_path, target_count, adaptive=False)
+        return DecimateResult(ok=ok, method_used="uniform", fallback_reason=reason)
+    ok = decimate_ply_splat_transform(
+        ply_path, target_count, adaptive=method == "adaptive"
+    )
+    used = "adaptive" if method == "adaptive" else "uniform"
+    return DecimateResult(ok=ok, method_used=used if ok else method)
+
+
 def export_ply_to_spz(ply_path: Path, spz_path: Path) -> bool:
     """Write Niantic .spz from a SHARP splat PLY (vertex-only PLY for GaussForge).
 
@@ -582,7 +629,7 @@ def process_image_to_sidecar_ply(
     *,
     limit_splats: bool = False,
     max_splats: Optional[int] = None,
-    adaptive_decimation: bool = False,
+    decimation_method: str = "uniform",
     ply_output_path: Optional[Path] = None,
     export_spz: bool = True,
     remove_ply_after_spz: bool = True,
@@ -642,14 +689,19 @@ def process_image_to_sidecar_ply(
     limit_applied = False
     decimate_error: Optional[str] = None
 
+    decimate_note = ""
     if limit_splats and max_splats is not None and splat_count_full > max_splats:
-        if decimate_ply_splat_transform(ply_path, max_splats, adaptive=adaptive_decimation):
+        dres = decimate_ply(ply_path, max_splats, decimation_method)
+        if dres.ok:
             splat_count = count_ply_vertices(ply_path)
             limit_applied = splat_count < splat_count_full
+            decimate_note = dres.note()
         else:
             decimate_error = (
                 "Decimation failed or splat-transform helper missing"
             )
+            if dres.fallback_reason:
+                decimate_error += f" (Fast skipped: {dres.fallback_reason})"
 
     spz_path: Optional[Path] = None
     spz_error: Optional[str] = None
@@ -660,9 +712,14 @@ def process_image_to_sidecar_ply(
         else:
             spz_error = "SPZ export failed (gaussforge missing or conversion error)"
 
-    msg = f"OK — {splat_count:,} splats"
+    msg = f"OK - {splat_count:,} splats"
     if limit_applied and splat_count_full > splat_count:
-        msg += f" (from {splat_count_full:,})"
+        msg += f" (from {splat_count_full:,}"
+        if decimate_note:
+            msg += f" via {decimate_note}"
+        msg += ")"
+    elif decimate_note:
+        msg += f" ({decimate_note})"
     if decimate_error:
         msg += f"; {decimate_error}"
     if spz_path:
@@ -717,7 +774,7 @@ def update_ply_sidecar(
     skip_up_to_date: bool,
     limit_splats: bool = False,
     max_splats: Optional[int] = None,
-    adaptive_decimation: bool = False,
+    decimation_method: str = "uniform",
     ply_output_path: Optional[Path] = None,
     export_spz: bool = True,
     spz_only: bool = False,
@@ -736,7 +793,7 @@ def update_ply_sidecar(
 
     When ``spz_only`` is set (with ``export_spz``) and a PLY already exists at
     the target path, SHARP is not run: optional ``limit_splats`` /
-    ``max_splats`` runs ``decimate_ply_splat_transform`` on that file, then
+    ``max_splats`` runs :func:`decimate_ply` on that file, then
     ``export_ply_to_spz``.  If there is **no** PLY and no current ``.spz``,
     this falls back to the full pipeline.
 
@@ -752,7 +809,7 @@ def update_ply_sidecar(
         skip_up_to_date=skip_up_to_date,
         limit_splats=limit_splats,
         max_splats=max_splats,
-        adaptive_decimation=adaptive_decimation,
+        decimation_method=decimation_method,
         ply_output_path=ply_output_path,
         export_spz=export_spz,
         spz_only=spz_only,
@@ -767,7 +824,7 @@ def _update_ply_sidecar_inner(
     skip_up_to_date: bool,
     limit_splats: bool = False,
     max_splats: Optional[int] = None,
-    adaptive_decimation: bool = False,
+    decimation_method: str = "uniform",
     ply_output_path: Optional[Path] = None,
     export_spz: bool = True,
     spz_only: bool = False,
@@ -797,7 +854,7 @@ def _update_ply_sidecar_inner(
                 image_path,
                 limit_splats=limit_splats,
                 max_splats=max_splats,
-                adaptive_decimation=adaptive_decimation,
+                decimation_method=decimation_method,
                 ply_output_path=ply_path,
                 export_spz=export_spz,
                 remove_ply_after_spz=remove_ply_after_spz,
@@ -834,21 +891,26 @@ def _update_ply_sidecar_inner(
         limit_applied = False
         decimate_error: Optional[str] = None
 
+        decimate_note = ""
         if (
             limit_splats
             and max_splats is not None
             and splat_count_full is not None
             and splat_count_full > max_splats
         ):
-            if decimate_ply_splat_transform(ply_path, max_splats, adaptive=adaptive_decimation):
+            dres = decimate_ply(ply_path, max_splats, decimation_method)
+            if dres.ok:
                 splat_count = count_ply_vertices(ply_path)
                 limit_applied = (
                     splat_count is not None and splat_count < splat_count_full
                 )
+                decimate_note = dres.note()
             else:
                 decimate_error = (
                     "Decimation failed or splat-transform helper missing"
                 )
+                if dres.fallback_reason:
+                    decimate_error += f" (Fast skipped: {dres.fallback_reason})"
 
         if export_ply_to_spz(ply_path, spz_target):
             try:
@@ -857,10 +919,15 @@ def _update_ply_sidecar_inner(
                 count = splat_count
             msg = "SPZ exported (existing PLY only)"
             if count is not None:
-                msg += f" — {count:,} splats"
+                msg += f" - {count:,} splats"
             if limit_applied and splat_count_full is not None and count is not None:
                 if splat_count_full > count:
-                    msg += f" (from {splat_count_full:,})"
+                    msg += f" (from {splat_count_full:,}"
+                    if decimate_note:
+                        msg += f" via {decimate_note}"
+                    msg += ")"
+            elif decimate_note:
+                msg += f" ({decimate_note})"
             if decimate_error:
                 msg += f"; {decimate_error}"
             ply_removed = False
@@ -960,7 +1027,7 @@ def _update_ply_sidecar_inner(
         image_path,
         limit_splats=limit_splats,
         max_splats=max_splats,
-        adaptive_decimation=adaptive_decimation,
+        decimation_method=decimation_method,
         ply_output_path=ply_path,
         export_spz=export_spz,
         remove_ply_after_spz=remove_ply_after_spz,

@@ -13,6 +13,7 @@ ensure_stderr_info_logging()
 
 from sharp_local_batch.batch_runner import scan_jobs
 from sharp_local_batch.core import (
+    DECIMATION_METHODS,
     PHOTOS_LIBRARY_MIRROR_HELP,
     format_elapsed_for_log,
     is_photos_library_bundle,
@@ -161,12 +162,14 @@ def _cli_main() -> int:
         help="Target splat count when --limit-splats (default 500000)",
     )
     p.add_argument(
-        "--adaptive-decimation",
-        action="store_true",
+        "--decimation-method",
+        choices=DECIMATION_METHODS,
+        default="uniform",
         help=(
-            "With --limit-splats, remove more splats where little detail is lost "
-            "(splat-transform --decimate-adaptive) instead of at the same rate "
-            "everywhere; better on mixed-scale scenes such as skies"
+            "With --limit-splats: uniform (same rate everywhere), adaptive (removes "
+            "more where little detail is lost), or fast (experimental multi-level "
+            "GPU merge of SHARP's splat grid; falls back to uniform when it does "
+            "not apply)"
         ),
     )
     p.add_argument(
@@ -306,7 +309,7 @@ def _cli_main() -> int:
             skip_up_to_date=not args.force_all,
             limit_splats=args.limit_splats,
             max_splats=max_s,
-            adaptive_decimation=args.adaptive_decimation,
+            decimation_method=args.decimation_method,
             ply_output_path=ply_target,
             export_spz=args.export_spz,
             spz_only=args.spz_only,

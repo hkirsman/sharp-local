@@ -407,9 +407,13 @@ def test_update_tops_up_missing_spz_and_removes_ply(tmp_path: Path, no_inference
     assert not ply.exists()
 
 
-@pytest.mark.parametrize("adaptive", [False, True], ids=["uniform", "adaptive"])
+@pytest.mark.parametrize(("method", "adaptive"), [("uniform", False), ("adaptive", True)])
 def test_update_spz_only_decimates_existing_ply(
-    tmp_path: Path, no_inference: None, monkeypatch: pytest.MonkeyPatch, adaptive: bool
+    tmp_path: Path,
+    no_inference: None,
+    monkeypatch: pytest.MonkeyPatch,
+    method: str,
+    adaptive: bool,
 ) -> None:
     img = _touch(tmp_path / "a.jpg", 1000)
     ply = write_splat_ply(tmp_path / "a.ply", 30)
@@ -428,7 +432,7 @@ def test_update_spz_only_decimates_existing_ply(
         spz_only=True,
         limit_splats=True,
         max_splats=10,
-        adaptive_decimation=adaptive,
+        decimation_method=method,
         remove_ply_after_spz=False,
     )
     assert result.ok

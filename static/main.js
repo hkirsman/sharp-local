@@ -619,7 +619,7 @@ btnGenerate.addEventListener("click", async () => {
     const raw = parseInt(maxSplatsInput.value, 10);
     const n = Number.isFinite(raw) && raw >= 1 ? Math.min(raw, 10_000_000) : 500_000;
     fd.append("max_splats", String(n));
-    fd.append("decimate", decimateSelect?.value === "adaptive" ? "adaptive" : "uniform");
+    fd.append("decimate", decimateSelect?.value || "uniform");
   }
   fd.append("export_spz", exportSpzCheck.checked ? "1" : "0");
   setStatus("Generating…", "working");

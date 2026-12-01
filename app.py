@@ -43,7 +43,8 @@ from sharp_local_batch.core import (
     ML_SHARP_SRC,
     PREDICT_LOCK,
     count_ply_vertices,
-    decimate_ply_splat_transform,
+    DECIMATION_METHODS,
+    decimate_ply,
     ensure_sharp_imports,
     export_ply_to_spz,
     get_predictor,
@@ -220,20 +221,21 @@ def _parse_export_spz_form() -> bool:
     return flag in ("1", "true", "on", "yes")
 
 
-def _parse_adaptive_decimation_form() -> tuple[bool, Optional[str]]:
-    """``decimate`` form field: (adaptive, error message or None).
+def _parse_decimation_method_form() -> tuple[str, Optional[str]]:
+    """``decimate`` form field: (method, error message or None).
 
-    ``uniform`` (the default) or ``adaptive``; anything else is an error, so a
-    typo does not quietly decimate the other way. If the client omits it, fall
-    back to the choice in the batch GUI when it started the HTTP server
-    (``DEFAULT_ADAPTIVE_DECIMATION``), as the splat limit does.
+    ``uniform`` (the default), ``adaptive`` or ``fast``; anything else is an
+    error, so a typo does not quietly decimate another way. If the client omits
+    it, fall back to the choice in the batch GUI when it started the HTTP
+    server (``DEFAULT_DECIMATION_METHOD``), as the splat limit does.
     """
     mode = (request.form.get("decimate") or "").strip().lower()
     if not mode:
-        return bool(app.config.get("DEFAULT_ADAPTIVE_DECIMATION")), None
-    if mode not in ("uniform", "adaptive"):
-        return False, "decimate must be uniform or adaptive"
-    return mode == "adaptive", None
+        default = app.config.get("DEFAULT_DECIMATION_METHOD")
+        return (default if default in DECIMATION_METHODS else "uniform"), None
+    if mode not in DECIMATION_METHODS:
+        return "uniform", "decimate must be uniform, adaptive or fast"
+    return mode, None
 
 
 @app.route("/favicon.ico")
@@ -463,7 +465,7 @@ def generate() -> Any:
     limit_on, max_splats, limit_err = _parse_splat_limit_form()
     if limit_err:
         return jsonify({"error": limit_err}), 400
-    adaptive, decimate_err = _parse_adaptive_decimation_form()
+    method, decimate_err = _parse_decimation_method_form()
     if decimate_err:
         return jsonify({"error": decimate_err}), 400
     do_spz = _parse_export_spz_form()
@@ -509,13 +511,22 @@ def generate() -> Any:
 
     if limit_on and max_splats is not None:
         if splat_count_full > max_splats:
-            if decimate_ply_splat_transform(ply_path, max_splats, adaptive=adaptive):
+            dres = decimate_ply(ply_path, max_splats, method)
+            if dres.ok:
                 splat_count = count_ply_vertices(ply_path)
                 limit_applied = splat_count < splat_count_full
+                if dres.fallback_reason:
+                    LOGGER.info(
+                        "Decimation used %s (Fast skipped: %s)",
+                        dres.method_used,
+                        dres.fallback_reason,
+                    )
             else:
                 decimate_error = (
                     "Decimation failed or splat-transform helper missing"
                 )
+                if dres.fallback_reason:
+                    decimate_error += f" (Fast skipped: {dres.fallback_reason})"
 
     spz_path = scene_dir / "splat.spz"
     has_spz = export_ply_to_spz(ply_path, spz_path) if do_spz else False
@@ -575,7 +586,7 @@ def transform() -> Any:
     if limit_err:
         gui_log(f"  Failed - {limit_err}")
         return jsonify({"error": limit_err}), 400
-    adaptive, decimate_err = _parse_adaptive_decimation_form()
+    method, decimate_err = _parse_decimation_method_form()
     if decimate_err:
         gui_log(f"  Failed - {decimate_err}")
         return jsonify({"error": decimate_err}), 400
@@ -633,18 +644,27 @@ def transform() -> Any:
 
         splat_count_full = count_ply_vertices(ply_path)
         splat_count = splat_count_full
+        decimate_note = ""
         if limit_on and max_splats is not None and splat_count_full > max_splats:
-            method = "adaptive" if adaptive else "uniform"
             gui_log(f"  Limiting {splat_count_full:,} -> {max_splats:,} splats ({method})…")
-            if decimate_ply_splat_transform(ply_path, max_splats, adaptive=adaptive):
+            dres = decimate_ply(ply_path, max_splats, method)
+            if dres.ok:
                 splat_count = count_ply_vertices(ply_path)
+                decimate_note = dres.note()
+                if dres.fallback_reason:
+                    gui_log(f"  Fast skipped ({dres.fallback_reason}); used {dres.method_used}")
             else:
                 gui_log("  Limit skipped (splat-transform missing or failed)")
 
         infer_s = time.perf_counter() - t0
         count_note = f"{splat_count:,} splats"
         if splat_count < splat_count_full:
-            count_note += f" (from {splat_count_full:,})"
+            count_note += f" (from {splat_count_full:,}"
+            if decimate_note:
+                count_note += f" via {decimate_note}"
+            count_note += ")"
+        elif decimate_note:
+            count_note += f" ({decimate_note})"
 
         if fmt == "spz":
             spz_path = tmpdir_path / "splat.spz"

@@ -22,7 +22,7 @@ def default_batch_gui_settings() -> dict[str, Any]:
         "force_all": False,
         "limit_splats": False,
         "max_splats": "500000",
-        "adaptive_decimation": False,
+        "decimation_method": "uniform",
         "skip_up_to_date": True,
         "export_spz": True,
         "spz_only": False,
@@ -38,7 +38,6 @@ _BOOL_KEYS = (
     "recursive",
     "force_all",
     "limit_splats",
-    "adaptive_decimation",
     "skip_up_to_date",
     "export_spz",
     "spz_only",
@@ -80,6 +79,8 @@ def load_batch_gui_settings() -> dict[str, Any]:
     for key in ("folder", "max_splats", "output_mirror"):
         if key in raw:
             base[key] = _as_str(raw[key], base[key])
+    if raw.get("decimation_method") in ("uniform", "adaptive", "fast"):
+        base["decimation_method"] = raw["decimation_method"]
     base["schema_version"] = _SCHEMA_VERSION
     return base
 
@@ -112,6 +113,8 @@ def _merged_equals_defaults(merged: Mapping[str, Any]) -> bool:
         return False
     output_mirror = _as_str(merged.get("output_mirror"), "").strip()
     if output_mirror != d["output_mirror"]:
+        return False
+    if merged.get("decimation_method", d["decimation_method"]) != d["decimation_method"]:
         return False
     return True
 
