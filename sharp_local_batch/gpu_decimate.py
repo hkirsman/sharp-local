@@ -7,8 +7,8 @@ Gaussian (weighted mean position and colour, moment-matched covariance).
 
 When the target is below one level's floor (count / 4), every block is merged
 and the half-resolution grid is merged again, until a selective pass can hit
-the target. Only splats in SHARP's layout qualify: anything else is refused
-with a reason, and the caller decimates another way.
+the target. Only splats in SHARP's layout on a CUDA or MPS GPU qualify:
+anything else is refused with a reason, and the caller decimates another way.
 """
 
 from __future__ import annotations
@@ -115,6 +115,16 @@ def _merge_level(a, side: int, need: Optional[int]):  # noqa: ANN001, ANN202
     return torch.cat([blocks(a)[keep].reshape(-1, a.shape[1]), merged], 0)
 
 
+def _gpu_device(torch) -> Optional[str]:  # noqa: ANN001 - the torch module
+    """CUDA first, as ``core.get_predictor`` picks it, then Apple's MPS; None without either."""
+    if torch.cuda.is_available():
+        return "cuda"
+    mps = getattr(torch.backends, "mps", None)
+    if mps is not None and mps.is_available():
+        return "mps"
+    return None
+
+
 def decimate_sharp_ply(ply_path: Path, target_count: int) -> Optional[str]:
     """Merge ``ply_path`` in place down to about ``target_count`` splats.
 
@@ -126,6 +136,9 @@ def decimate_sharp_ply(ply_path: Path, target_count: int) -> Optional[str]:
         from plyfile import PlyData, PlyElement
     except ImportError as e:
         return f"missing {e.name}"
+    device = _gpu_device(torch)
+    if device is None:
+        return "no supported GPU (CUDA or Apple MPS)"
     try:
         ply = PlyData.read(str(ply_path))
         v = ply["vertex"].data
@@ -138,7 +151,7 @@ def decimate_sharp_ply(ply_path: Path, target_count: int) -> Optional[str]:
         if n <= target_count:
             return "already at or under the target"
 
-        dev = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
+        dev = torch.device(device)
         a = torch.from_numpy(np.stack([v[f] for f in FIELDS], 1).astype(np.float32)).to(dev)
 
         # Grid neighbours are far closer than random pairs, or this is not the grid.
