@@ -44,8 +44,9 @@ source .venv/bin/activate
 The script syncs `ml-sharp` to the pinned commit, creates `.venv` and installs
 everything into it (a virtual environment, because Homebrew Python blocks a
 global `pip install`). Run it again after pulling; it is cheap when nothing
-changed. The commands below assume the venv is active; on Windows,
-`.venv\Scripts\activate` replaces `source .venv/bin/activate`.
+changed. The commands below assume the venv is active: activate it in each new
+terminal with `source .venv/bin/activate`, or `.venv\Scripts\activate` on
+Windows.
 
 `.venv\Scripts\activate` runs `activate.bat` in Command Prompt and
 `Activate.ps1` in PowerShell. If PowerShell says running scripts is disabled
@@ -61,7 +62,6 @@ Download the SHARP checkpoint (~2.6 GB) into `~/.cache/torch/hub/checkpoints/`
 group, or CLI below). Inference never starts a network fetch on its own.
 
 ```bash
-source .venv/bin/activate
 python -m sharp_local_batch --download-model
 # Free disk later:
 # python -m sharp_local_batch --remove-model
@@ -72,7 +72,6 @@ python -m sharp_local_batch --download-model
 Manual upload and preview in the browser. From the directory that contains `app.py`:
 
 ```bash
-source .venv/bin/activate
 python app.py
 ```
 
@@ -83,7 +82,6 @@ Open **http://127.0.0.1:8765**
 **GUI:** uses **PySide6-Essentials** (Qt widgets only; smaller than the full `PySide6` metapackage that also downloads Addons). Falls back to **Tk** if it is missing. **CLI** needs no GUI toolkit.
 
 ```bash
-source .venv/bin/activate
 python -m sharp_local_batch
 python -m sharp_local_batch --download-model
 python -m sharp_local_batch --remove-model
@@ -101,7 +99,6 @@ python -m sharp_local_batch --cli --folder ~/Pictures/Photos\ Library.photoslibr
 The batch GUI can run a small local HTTP server so other programs can request splats on demand (without using the browser UI):
 
 ```bash
-source .venv/bin/activate
 python -m sharp_local_batch
 ```
 
@@ -187,7 +184,6 @@ model nor a GPU, PyTorch or the `ml-sharp` submodule: inference is replaced
 by small stand-ins that write a tiny splat PLY.
 
 ```bash
-source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
 python -m pytest
 ```
