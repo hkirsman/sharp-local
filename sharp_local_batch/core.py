@@ -335,7 +335,10 @@ def decimate_ply(
     if method == "fast":
         from sharp_local_batch.gpu_decimate import decimate_sharp_ply
 
-        reason = decimate_sharp_ply(ply_path, target_count)
+        # The merge runs on the GPU, and the web server answers requests in
+        # threads: take turns with inference like every other GPU job.
+        with PREDICT_LOCK:
+            reason = decimate_sharp_ply(ply_path, target_count)
         if reason is None:
             return DecimateResult(ok=True, method_used="fast")
         LOGGER.warning("Fast decimation not used (%s); using uniform", reason)
