@@ -250,11 +250,12 @@ def decimate_ply_splat_transform(
     )
     os.close(tmp_fd)
     tmp_out = Path(tmp_name)
-    # Spill files default to the output's directory, which is beside the user's
-    # photos or in the mirror folder; keep them in a temporary one instead.
-    scratch = tempfile.mkdtemp(prefix="sharp-decimate-")
+    scratch: Optional[str] = None
     try:
         tmp_out.unlink(missing_ok=True)
+        # Spill files default to the output's directory, which is beside the user's
+        # photos or in the mirror folder; keep them in a temporary one instead.
+        scratch = tempfile.mkdtemp(prefix="sharp-decimate-")
         # Bundled helper stubs webgpu; -g cpu selects the CPU decimate path.
         cmd = [
             exe,
@@ -301,7 +302,8 @@ def decimate_ply_splat_transform(
         tmp_out.unlink(missing_ok=True)
         return False
     finally:
-        shutil.rmtree(scratch, ignore_errors=True)
+        if scratch is not None:
+            shutil.rmtree(scratch, ignore_errors=True)
 
 
 DECIMATION_METHODS = ("uniform", "adaptive", "fast")

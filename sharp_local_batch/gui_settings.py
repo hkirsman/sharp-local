@@ -81,8 +81,6 @@ def load_batch_gui_settings() -> dict[str, Any]:
             base[key] = _as_str(raw[key], base[key])
     if raw.get("decimation_method") in ("uniform", "adaptive", "fast"):
         base["decimation_method"] = raw["decimation_method"]
-    elif raw.get("adaptive_decimation"):
-        base["decimation_method"] = "adaptive"
     base["schema_version"] = _SCHEMA_VERSION
     return base
 

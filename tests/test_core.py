@@ -143,6 +143,23 @@ def test_adaptive_decimation_asks_for_decimate_adaptive(
     assert "--decimate" not in cmd
 
 
+def test_decimate_without_a_temporary_folder_cleans_up(
+    helper: Path, scene: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_temp_dir(**_kwargs: object) -> str:
+        raise OSError("No usable temporary directory found")
+
+    monkeypatch.setattr(core.tempfile, "mkdtemp", no_temp_dir)
+    run = FakeRun()
+    monkeypatch.setattr(core.subprocess, "run", run)
+    before = scene.read_bytes()
+
+    assert core.decimate_ply_splat_transform(scene, 5) is False
+    assert run.calls == []
+    assert scene.read_bytes() == before
+    assert _leftovers(scene.parent) == []
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="no executable bit on Windows")
 def test_decimate_restores_missing_executable_bit(
     helper: Path, scene: Path, monkeypatch: pytest.MonkeyPatch
