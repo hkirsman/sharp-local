@@ -47,6 +47,7 @@ from sharp_local_batch.core import (
     sidecar_ply_path,
     update_ply_sidecar,
 )
+from sharp_local_batch.network import server_status
 
 
 class _Bridge(QObject):
@@ -262,13 +263,24 @@ class SharpBatchQtWindow(QMainWindow):
         )
         self._srv_btn.clicked.connect(self._on_toggle_server)
         srv_row.addWidget(self._srv_btn)
+        self._lan_chk = QCheckBox("Allow other devices on this network")
+        self._lan_chk.setToolTip(
+            "On: phones and other computers on this network can use the server. "
+            "Off: only apps on this computer can."
+        )
+        srv_row.addWidget(self._lan_chk)
         self._srv_label = QLabel("Server stopped")
         self._srv_label.setStyleSheet("color: #666;")
+        # Selectable, so the address can be copied into another device's settings.
+        self._srv_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         srv_row.addWidget(self._srv_label, stretch=1)
         layout.addLayout(srv_row)
         self._srv_thread: threading.Thread | None = None
         self._srv_httpd: object | None = None
         self._srv_running = False
+        # A network setting applied while the server runs (Reset settings), held for the
+        # next start: the greyed-out switch keeps showing how the running server is bound.
+        self._lan_after_stop: bool | None = None
 
         layout.addWidget(QLabel("Batch progress"))
         self._progress = QProgressBar()
@@ -340,9 +352,23 @@ class SharpBatchQtWindow(QMainWindow):
             "mirror": self._mirror_chk.isChecked(),
             "output_mirror": self._output_mirror_edit.text().strip(),
             "use_photos_library": use_pl,
+            "allow_network": self._allow_network_setting(),
         }
 
+    def _allow_network_setting(self) -> bool:
+        if self._lan_after_stop is not None:
+            return self._lan_after_stop
+        return bool(self._lan_chk.isChecked())
+
+    def _set_allow_network(self, value: bool) -> None:
+        if self._srv_running:
+            self._lan_after_stop = value
+        else:
+            self._lan_chk.setChecked(value)
+            self._lan_after_stop = None
+
     def _apply_persisted_settings(self, d: Mapping[str, object]) -> None:
+        self._set_allow_network(bool(d.get("allow_network", False)))
         self._recursive_chk.setChecked(bool(d.get("recursive", True)))
         self._force_all_chk.setChecked(bool(d.get("force_all", False)))
         self._limit_chk.setChecked(bool(d.get("limit_splats", False)))
@@ -834,7 +860,10 @@ class SharpBatchQtWindow(QMainWindow):
                     pass
         set_gui_log_sink(None)
         self._srv_running = False
+        if self._lan_after_stop is not None:
+            self._set_allow_network(self._lan_after_stop)
         if update_ui:
+            self._lan_chk.setEnabled(True)
             self._srv_btn.setText("Start server")
             self._srv_label.setText("Server stopped")
             self._srv_label.setStyleSheet("color: #666;")
@@ -862,7 +891,7 @@ class SharpBatchQtWindow(QMainWindow):
         )
 
         port = 8765
-        url = f"http://127.0.0.1:{port}"
+        host, status = server_status(port, self._lan_chk.isChecked())
         limit_default = self._limit_chk.isChecked()
         max_s: int | None = None
         try:
@@ -877,21 +906,24 @@ class SharpBatchQtWindow(QMainWindow):
         app.config["DEFAULT_LIMIT_SPLATS"] = limit_default
         app.config["DEFAULT_MAX_SPLATS"] = max_s
         try:
-            httpd = create_wsgi_server("127.0.0.1", port)
+            httpd = create_wsgi_server(host, port)
         except OSError as exc:
             QMessageBox.critical(
                 self,
                 "Server",
-                f"Could not start server on {url}:\n{exc}",
+                f"Could not start server on {host}:{port}:\n{exc}",
             )
             return
 
         self._srv_httpd = httpd
         self._srv_running = True
         self._srv_btn.setText("Stop server")
-        self._srv_label.setText(f"Running: {url}")
+        # Bound to one address until Stop server.
+        self._lan_chk.setEnabled(False)
+        self._srv_label.setText(status)
         self._srv_label.setStyleSheet("color: #2a2;")
-        self._log_line(f"--- Server starting at {url} ---")
+        for line in status.splitlines():
+            self._log_line(f"--- {line} ---")
         if limit_default and max_s is not None:
             self._log_line(f"Splat limit: {max_s:,}")
 

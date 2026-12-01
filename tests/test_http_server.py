@@ -44,6 +44,7 @@ def _start(target: Callable[[Any], None]) -> types.SimpleNamespace:
         _srv_httpd=httpd,
         _srv_thread=thread,
         _srv_running=True,
+        _lan_after_stop=None,
         port=httpd.server_port,
     )
 
