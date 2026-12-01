@@ -7,6 +7,7 @@ modules that write a tiny splat PLY.
 
 from __future__ import annotations
 
+import gzip
 import io
 import json
 import sys
@@ -429,6 +430,13 @@ def test_transform_skips_limit_when_already_small(
     assert calls == []
 
 
+def _spz_version(data: bytes) -> int:
+    """Version field of an SPZ file's header (magic, then version, little-endian)."""
+    header = gzip.decompress(data)[:8]
+    assert header[:4] == b"NGSP"
+    return int.from_bytes(header[4:8], "little")
+
+
 def test_transform_spz(client, fake_sharp: FakeSharp) -> None:
     """Real GaussForge conversion of a PLY that carries SHARP's extra elements."""
     resp = client.post(
@@ -439,12 +447,38 @@ def test_transform_spz(client, fake_sharp: FakeSharp) -> None:
     assert resp.status_code == 200
     assert resp.headers["Content-Disposition"] == 'attachment; filename="splat.spz"'
     assert resp.get_data()[:2] == b"\x1f\x8b"  # SPZ is gzip-wrapped
+    assert _spz_version(resp.get_data()) == 3
+
+
+def test_transform_spz_version_2(client, fake_sharp: FakeSharp) -> None:
+    resp = client.post(
+        "/transform",
+        data={"file": _image(), "format": "spz", "spz_version": "2"},
+        content_type="multipart/form-data",
+    )
+    assert resp.status_code == 200
+    assert resp.headers["Content-Disposition"] == 'attachment; filename="splat.spz"'
+    assert _spz_version(resp.get_data()) == 2
+
+
+@pytest.mark.parametrize("value", ["4", "1", "two", "2.0"])
+def test_transform_rejects_unknown_spz_version(
+    client, fake_sharp: FakeSharp, value: str
+) -> None:
+    resp = client.post(
+        "/transform",
+        data={"file": _image(), "format": "spz", "spz_version": value},
+        content_type="multipart/form-data",
+    )
+    assert resp.status_code == 400
+    assert resp.get_json() == {"error": "spz_version must be 2 or 3"}
+    assert fake_sharp.predict_calls == 0
 
 
 def test_transform_spz_falls_back_to_ply(
     client, fake_sharp: FakeSharp, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(web_app, "export_ply_to_spz", lambda ply, spz: False)
+    monkeypatch.setattr(web_app, "export_ply_to_spz", lambda ply, spz, version: False)
     resp = client.post(
         "/transform", data={"file": _image(), "format": "spz"}, content_type="multipart/form-data"
     )

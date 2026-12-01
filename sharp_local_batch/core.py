@@ -353,10 +353,16 @@ def decimate_ply(
     return DecimateResult(ok=ok, method_used=used if ok else method)
 
 
-def export_ply_to_spz(ply_path: Path, spz_path: Path) -> bool:
+SPZ_VERSIONS = (2, 3)
+"""SPZ format versions ``export_ply_to_spz`` can write. 3 is GaussForge's default;
+2 is for readers that reject newer files, such as the Meta Spatial SDK."""
+
+
+def export_ply_to_spz(ply_path: Path, spz_path: Path, spz_version: int = 3) -> bool:
     """Write Niantic .spz from a SHARP splat PLY (vertex-only PLY for GaussForge).
 
-    Returns ``True`` on success.  Logs a warning and returns ``False`` when
+    ``spz_version`` is one of ``SPZ_VERSIONS``; the versions differ only in how
+    rotations are packed. Returns ``True`` on success.  Logs a warning and returns ``False`` when
     ``gaussforge`` / ``plyfile`` is not importable or conversion fails.
     """
     try:
@@ -373,7 +379,9 @@ def export_ply_to_spz(ply_path: Path, spz_path: Path) -> bool:
         minimal = PlyData([PlyElement.describe(vertex_el.data, "vertex")])
         buf = io.BytesIO()
         minimal.write(buf)
-        result = gaussforge.GaussForge().convert(buf.getvalue(), "ply", "spz")
+        result = gaussforge.GaussForge().convert(
+            buf.getvalue(), "ply", "spz", spz_version=spz_version
+        )
         if "error" in result:
             LOGGER.warning("SPZ conversion failed: %s", result.get("error"))
             return False

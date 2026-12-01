@@ -102,6 +102,11 @@ Synchronous: hold the connection until the splat file is ready.
 - `format` (optional) - `ply` (default) or `spz`. This is a preference.
   There is no dedicated "format" response header. If SPZ export fails,
   the server still returns PLY.
+- `spz_version` (optional) - `3` (the default) or `2`, the SPZ format version
+  written when `format=spz`. Ask for `2` when the viewer reads only version 2,
+  such as the Meta Spatial SDK, which stops the app on a version 3 file. The
+  versions hold the same splat and differ only in how rotations are packed.
+  Any other value is a 400.
 - `limit_splats` (optional) - `1` to reduce the splat count to `max_splats`
   (required with it, 1 to 10,000,000) with splat-transform.
 - `decimate` (optional) - `uniform` (the default) removes splats at the same
