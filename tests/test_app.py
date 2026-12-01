@@ -20,6 +20,7 @@ import pytest
 
 import app as web_app
 from conftest import FakeModelManager, write_splat_ply
+from sharp_local_batch import core
 from sharp_local_batch.core import count_ply_vertices
 
 
@@ -322,7 +323,8 @@ def test_transform_applies_splat_limit(
     client, fake_sharp: FakeSharp, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     calls: list[tuple[Path, int]] = []
-    monkeypatch.setattr(web_app, "decimate_ply_splat_transform", _fake_decimate(calls))
+    # app decimates through core.decimate_ply, which runs splat-transform.
+    monkeypatch.setattr(core, "decimate_ply_splat_transform", _fake_decimate(calls))
     resp = client.post(
         "/transform",
         data={"file": _image(), "limit_splats": "1", "max_splats": "10"},
@@ -339,7 +341,7 @@ def test_transform_skips_limit_when_already_small(
     client, fake_sharp: FakeSharp, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     calls: list[tuple[Path, int]] = []
-    monkeypatch.setattr(web_app, "decimate_ply_splat_transform", _fake_decimate(calls))
+    monkeypatch.setattr(core, "decimate_ply_splat_transform", _fake_decimate(calls))
     resp = client.post(
         "/transform",
         data={"file": _image(), "limit_splats": "1", "max_splats": "1000"},
@@ -392,7 +394,7 @@ def test_generate_writes_scene_and_lists_it(
     client, fake_sharp: FakeSharp, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     calls: list[tuple[Path, int]] = []
-    monkeypatch.setattr(web_app, "decimate_ply_splat_transform", _fake_decimate(calls))
+    monkeypatch.setattr(core, "decimate_ply_splat_transform", _fake_decimate(calls))
     resp = client.post(
         "/api/generate",
         data={
