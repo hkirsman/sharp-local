@@ -41,13 +41,13 @@ ensure_stderr_info_logging(log_file_name="sharp-web.log")
 from sharp_local_batch._version import __version__ as SHARP_LOCAL_VERSION
 from sharp_local_batch.core import (
     ML_SHARP_SRC,
-    PREDICT_LOCK,
     count_ply_vertices,
     DECIMATION_METHODS,
     decimate_ply,
     ensure_sharp_imports,
     export_ply_to_spz,
     get_predictor,
+    gpu_turn,
     inference_device,
     predictor_loaded,
     SPZ_VERSIONS,
@@ -497,7 +497,7 @@ def generate() -> Any:
 
     t0 = time.perf_counter()
     try:
-        with PREDICT_LOCK:
+        with gpu_turn():
             predictor, device_str = get_predictor()
             image, _, f_px = sharp_io.load_rgb(input_path)
             height, width = int(image.shape[0]), int(image.shape[1])
@@ -645,7 +645,7 @@ def transform() -> Any:
 
         ply_path = tmpdir_path / "splat.ply"
         try:
-            with PREDICT_LOCK:
+            with gpu_turn():
                 predictor, device_str = get_predictor()
                 image, _, f_px = sharp_io.load_rgb(input_path)
                 height, width = int(image.shape[0]), int(image.shape[1])

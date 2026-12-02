@@ -12,9 +12,10 @@ import sys
 import tempfile
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional
 
 
 def _bundle_root() -> Path:
@@ -60,23 +61,43 @@ def inference_device() -> Optional[str]:
     return _device
 
 
+def release_gpu_memory() -> None:
+    """Hand PyTorch's cached GPU buffers back to the system; a loaded model stays.
+
+    After an inference PyTorch keeps its working buffers for reuse: about 10 GB
+    on top of SHARP's weights on Apple silicon. Kept while the server sits idle,
+    macOS swaps them out when memory runs short, and the next request first
+    reads them back in (#54). Does nothing when PyTorch was never imported.
+    """
+    torch = sys.modules.get("torch")
+    if torch is None:
+        return
+    try:
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+        mps = getattr(torch.backends, "mps", None)
+        if mps is not None and mps.is_available():
+            torch.mps.empty_cache()
+    except Exception:
+        LOGGER.debug("Could not release GPU memory", exc_info=True)
+
+
+@contextmanager
+def gpu_turn() -> Iterator[None]:
+    """One GPU job at a time (``PREDICT_LOCK``), its GPU memory released when it ends."""
+    with PREDICT_LOCK:
+        try:
+            yield
+        finally:
+            release_gpu_memory()
+
+
 def unload_predictor() -> None:
     """Drop the in-memory predictor so checkpoint files can be deleted."""
     global _predictor, _device
     _predictor = None
     _device = None
-    try:
-        import torch
-
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
-        if hasattr(torch, "mps") and torch.backends.mps.is_available():
-            try:
-                torch.mps.empty_cache()
-            except Exception:
-                pass
-    except Exception:
-        pass
+    release_gpu_memory()
 
 
 def get_predictor() -> tuple[Any, str]:
@@ -339,7 +360,7 @@ def decimate_ply(
 
         # The merge runs on the GPU, and the web server answers requests in
         # threads: take turns with inference like every other GPU job.
-        with PREDICT_LOCK:
+        with gpu_turn():
             reason = decimate_sharp_ply(ply_path, target_count)
         if reason is None:
             return DecimateResult(ok=True, method_used="fast")
@@ -672,7 +693,7 @@ def process_image_to_sidecar_ply(
 
     try:
         ply_path.parent.mkdir(parents=True, exist_ok=True)
-        with PREDICT_LOCK:
+        with gpu_turn():
             predictor, device_str = get_predictor()
             image, _, f_px = sharp_io.load_rgb(image_path)
             height, width = int(image.shape[0]), int(image.shape[1])

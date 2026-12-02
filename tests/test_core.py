@@ -487,3 +487,79 @@ def test_update_spz_only_requires_export(tmp_path: Path, no_inference: None) -> 
 )
 def test_format_elapsed_for_log(seconds: float, expected: str) -> None:
     assert core.format_elapsed_for_log(seconds) == expected
+
+
+class _FakeDevice:
+    def __init__(self, available: bool, fail: bool = False) -> None:
+        self.available = available
+        self.fail = fail
+        self.emptied = 0
+
+    def is_available(self) -> bool:
+        return self.available
+
+    def empty_cache(self) -> None:
+        if self.fail:
+            raise RuntimeError("driver said no")
+        self.emptied += 1
+
+
+class _FakeTorch:
+    """Just the parts of ``torch`` that release_gpu_memory touches."""
+
+    def __init__(self, *, cuda: bool = False, mps: bool = False, fail: bool = False) -> None:
+        self.cuda = _FakeDevice(cuda, fail)
+        self.mps = _FakeDevice(mps, fail)
+        self.backends = type("Backends", (), {"mps": self.mps})()
+
+
+@pytest.mark.parametrize("cuda, mps", [(False, True), (True, False), (False, False)])
+def test_release_gpu_memory_empties_the_available_device(
+    monkeypatch: pytest.MonkeyPatch, cuda: bool, mps: bool
+) -> None:
+    torch = _FakeTorch(cuda=cuda, mps=mps)
+    monkeypatch.setitem(sys.modules, "torch", torch)
+
+    core.release_gpu_memory()
+
+    assert torch.cuda.emptied == int(cuda)
+    assert torch.mps.emptied == int(mps)
+
+
+def test_release_gpu_memory_never_imports_torch(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delitem(sys.modules, "torch", raising=False)
+    core.release_gpu_memory()
+    assert "torch" not in sys.modules
+
+
+def test_release_gpu_memory_swallows_driver_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "torch", _FakeTorch(mps=True, fail=True))
+    core.release_gpu_memory()  # must not raise: the splat is already made
+
+
+def test_gpu_turn_holds_the_lock_and_releases_memory_after(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    events: list[str] = []
+    monkeypatch.setattr(
+        core, "release_gpu_memory",
+        lambda: events.append(f"release locked={core.PREDICT_LOCK.locked()}"),
+    )
+
+    with core.gpu_turn():
+        events.append(f"job locked={core.PREDICT_LOCK.locked()}")
+
+    assert events == ["job locked=True", "release locked=True"]
+    assert not core.PREDICT_LOCK.locked()
+
+
+def test_gpu_turn_releases_memory_when_the_job_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    released: list[int] = []
+    monkeypatch.setattr(core, "release_gpu_memory", lambda: released.append(1))
+
+    with pytest.raises(RuntimeError):
+        with core.gpu_turn():
+            raise RuntimeError("out of memory")
+
+    assert released == [1]
+    assert not core.PREDICT_LOCK.locked()

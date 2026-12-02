@@ -115,6 +115,16 @@ def test_fast_merge_holds_the_inference_lock(tmp_path: Path, monkeypatch: pytest
     assert not core.PREDICT_LOCK.locked()
 
 
+def test_fast_merge_releases_gpu_memory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    released: list[int] = []
+    monkeypatch.setattr(core, "release_gpu_memory", lambda: released.append(1))
+    monkeypatch.setattr(gpu_decimate, "decimate_sharp_ply", lambda path, count: None)
+
+    core.decimate_ply(tmp_path / "splat.ply", 8, "fast")
+
+    assert released == [1]
+
+
 def test_uniform_fallback_runs_after_the_lock_is_released(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
