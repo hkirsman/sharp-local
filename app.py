@@ -50,6 +50,7 @@ from sharp_local_batch.core import (
     get_predictor,
     inference_device,
     predictor_loaded,
+    SPZ_VERSIONS,
 )
 from sharp_local_batch.model_download import (
     ModelNotReadyError,
@@ -219,6 +220,20 @@ def _parse_export_spz_form() -> bool:
     if not flag:
         return True
     return flag in ("1", "true", "on", "yes")
+
+
+def _parse_spz_version_form() -> tuple[int, Optional[str]]:
+    """``spz_version`` form field: (version, error message or None).
+
+    ``3`` (the default, what GaussForge writes) or ``2`` for viewers that read
+    only version 2; anything else is an error rather than a quiet default.
+    """
+    raw = (request.form.get("spz_version") or "").strip()
+    if not raw:
+        return 3, None
+    if raw not in {str(v) for v in SPZ_VERSIONS}:
+        return 3, "spz_version must be 2 or 3"
+    return int(raw), None
 
 
 def _parse_decimation_method_form() -> tuple[str, Optional[str]]:
@@ -590,6 +605,10 @@ def transform() -> Any:
     if decimate_err:
         gui_log(f"  Failed - {decimate_err}")
         return jsonify({"error": decimate_err}), 400
+    spz_version, spz_version_err = _parse_spz_version_form()
+    if spz_version_err:
+        gui_log(f"  Failed - {spz_version_err}")
+        return jsonify({"error": spz_version_err}), 400
     gui_log(f"Generating splat for {name}…")
     t0 = time.perf_counter()
 
@@ -668,17 +687,17 @@ def transform() -> Any:
 
         if fmt == "spz":
             spz_path = tmpdir_path / "splat.spz"
-            if export_ply_to_spz(ply_path, spz_path):
+            if export_ply_to_spz(ply_path, spz_path, spz_version):
                 payload = spz_path.read_bytes()
                 download_name = "splat.spz"
-                gui_log(f"  Done — {name} ({count_note}, {infer_s:.1f}s, SPZ)")
+                gui_log(f"  Done - {name} ({count_note}, {infer_s:.1f}s, SPZ v{spz_version})")
             else:
                 LOGGER.warning("SPZ export failed for %s; returning PLY", name)
 
         if payload is None:
             payload = ply_path.read_bytes()
             download_name = "splat.ply"
-            gui_log(f"  Done — {name} ({count_note}, {infer_s:.1f}s)")
+            gui_log(f"  Done - {name} ({count_note}, {infer_s:.1f}s)")
 
     return Response(
         payload,

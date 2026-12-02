@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import os
 import stat
 import subprocess
@@ -56,6 +57,28 @@ def test_export_ply_to_spz_handles_sharp_metadata(tmp_path: Path) -> None:
     assert core.export_ply_to_spz(ply, spz) is True
     assert spz.read_bytes()[:2] == b"\x1f\x8b"
     assert ply.is_file()
+
+
+def _spz_version(data: bytes) -> int:
+    """Version field of an SPZ file's header (magic, then version, little-endian)."""
+    header = gzip.decompress(data)[:8]
+    assert header[:4] == b"NGSP"
+    return int.from_bytes(header[4:8], "little")
+
+
+@pytest.mark.parametrize("version", core.SPZ_VERSIONS)
+def test_export_ply_to_spz_writes_the_asked_version(tmp_path: Path, version: int) -> None:
+    ply = write_splat_ply(tmp_path / "s.ply", 50, sharp_extras=True)
+    spz = tmp_path / "s.spz"
+    assert core.export_ply_to_spz(ply, spz, spz_version=version) is True
+    assert _spz_version(spz.read_bytes()) == version
+
+
+def test_export_ply_to_spz_defaults_to_version_3(tmp_path: Path) -> None:
+    ply = write_splat_ply(tmp_path / "s.ply", 50)
+    spz = tmp_path / "s.spz"
+    assert core.export_ply_to_spz(ply, spz) is True
+    assert _spz_version(spz.read_bytes()) == 3
 
 
 def test_export_ply_to_spz_fails_on_garbage(tmp_path: Path) -> None:
