@@ -14,7 +14,9 @@ ensure_stderr_info_logging()
 from sharp_local_batch.batch_runner import scan_jobs
 from sharp_local_batch.core import (
     DECIMATION_METHODS,
+    DEFAULT_SPZ_VERSION,
     PHOTOS_LIBRARY_MIRROR_HELP,
+    SPZ_VERSIONS,
     format_elapsed_for_log,
     is_photos_library_bundle,
     output_ply_path_for_job,
@@ -188,6 +190,18 @@ def _cli_main() -> int:
         ),
     )
     p.add_argument(
+        "--spz-version",
+        type=int,
+        choices=SPZ_VERSIONS,
+        default=DEFAULT_SPZ_VERSION,
+        help=(
+            "SPZ format version to write (default %(default)s). 2 is for viewers that "
+            "read only version 2, such as the Meta Spatial SDK. A .spz in the other "
+            "version is written again; without its PLY it is rewritten from the "
+            ".spz itself, with no new render"
+        ),
+    )
+    p.add_argument(
         "--keep-ply",
         action="store_false",
         dest="remove_ply_after_spz",
@@ -267,6 +281,7 @@ def _cli_main() -> int:
         mirror_output_root=mirror_out,
         export_spz=args.export_spz,
         spz_only=args.spz_only,
+        spz_version=args.spz_version,
     )
     if not jobs:
         if total_found == 0:
@@ -314,6 +329,7 @@ def _cli_main() -> int:
             export_spz=args.export_spz,
             spz_only=args.spz_only,
             remove_ply_after_spz=args.remove_ply_after_spz,
+            spz_version=args.spz_version,
         )
         tag = "ok" if r.ok else "err"
         if r.skipped:

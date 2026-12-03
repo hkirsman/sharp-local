@@ -40,7 +40,9 @@ from sharp_local_batch.gui_settings import (
 )
 from sharp_local_batch.core import (
     DECIMATION_METHODS,
+    DEFAULT_SPZ_VERSION,
     PHOTOS_LIBRARY_MIRROR_HELP,
+    SPZ_VERSIONS,
     PlySidecarResult,
     default_macos_photos_library_path,
     format_elapsed_for_log,
@@ -78,6 +80,7 @@ class SharpBatchQtWindow(QMainWindow):
         self._snap_skip = True
         self._snap_spz = True
         self._snap_spz_only = False
+        self._snap_spz_version = DEFAULT_SPZ_VERSION
         self._snap_remove_ply_after_spz = False
         self._batch_total = 0
         self._batch_done = 0
@@ -229,6 +232,18 @@ class SharpBatchQtWindow(QMainWindow):
         self._spz_chk = QCheckBox("Export SPZ")
         self._spz_chk.setChecked(True)
         row3b.addWidget(self._spz_chk)
+        self._spz_version_label = QLabel("Version")
+        row3b.addWidget(self._spz_version_label)
+        self._spz_version_combo = QComboBox()
+        self._spz_version_combo.addItems([str(v) for v in SPZ_VERSIONS])
+        self._spz_version_combo.setCurrentIndex(SPZ_VERSIONS.index(DEFAULT_SPZ_VERSION))
+        self._spz_version_combo.setToolTip(
+            "SPZ format version. 3 is the newest. 2 is for viewers that read only "
+            "version 2, such as the Meta Spatial SDK on Quest.\n"
+            "A .spz in the other version is written again; when its PLY was "
+            "removed, it is rewritten from the .spz itself, with no new render."
+        )
+        row3b.addWidget(self._spz_version_combo)
         self._spz_only_chk = QCheckBox("SPZ from existing PLY only (no new render)")
         self._spz_only_chk.setToolTip(
             "When a PLY already exists: no SHARP - optional Limit splat count runs "
@@ -365,6 +380,7 @@ class SharpBatchQtWindow(QMainWindow):
             "decimation_method": self._decimation_method(),
             "skip_up_to_date": self._skip_chk.isChecked(),
             "export_spz": self._spz_chk.isChecked(),
+            "spz_version": self._spz_version(),
             "spz_only": self._spz_only_chk.isChecked(),
             "remove_ply_after_spz": self._remove_ply_chk.isChecked(),
             "mirror": self._mirror_chk.isChecked(),
@@ -395,6 +411,10 @@ class SharpBatchQtWindow(QMainWindow):
         self._method_combo.setCurrentIndex(DECIMATION_METHODS.index(method) if method in DECIMATION_METHODS else 0)
         self._skip_chk.setChecked(bool(d.get("skip_up_to_date", True)))
         self._spz_chk.setChecked(bool(d.get("export_spz", True)))
+        version = d.get("spz_version", DEFAULT_SPZ_VERSION)
+        self._spz_version_combo.setCurrentIndex(
+            SPZ_VERSIONS.index(version if version in SPZ_VERSIONS else DEFAULT_SPZ_VERSION)
+        )
         self._spz_only_chk.setChecked(bool(d.get("spz_only", False)))
         self._remove_ply_chk.setChecked(bool(d.get("remove_ply_after_spz", True)))
         self._output_mirror_edit.setText(str(d.get("output_mirror", "")))
@@ -449,6 +469,9 @@ class SharpBatchQtWindow(QMainWindow):
     def _decimation_method(self) -> str:
         return DECIMATION_METHODS[self._method_combo.currentIndex()]
 
+    def _spz_version(self) -> int:
+        return SPZ_VERSIONS[self._spz_version_combo.currentIndex()]
+
     @Slot(bool)
     def _on_spz_only_toggled(self, checked: bool) -> None:
         if checked:
@@ -461,7 +484,10 @@ class SharpBatchQtWindow(QMainWindow):
 
     @Slot(bool)
     def _sync_remove_ply_widgets(self, _checked: bool = False) -> None:
-        if self._spz_chk.isChecked():
+        spz_on = self._spz_chk.isChecked()
+        self._spz_version_label.setEnabled(spz_on)
+        self._spz_version_combo.setEnabled(spz_on)
+        if spz_on:
             self._remove_ply_chk.setEnabled(True)
         else:
             self._remove_ply_chk.setChecked(False)
@@ -545,6 +571,7 @@ class SharpBatchQtWindow(QMainWindow):
             self._snap_skip = skip
             self._snap_spz = spz
             self._snap_spz_only = spz_only
+            self._snap_spz_version = self._spz_version()
             self._snap_remove_ply_after_spz = rm_ply
             self._snap_mirror_output = m_out
             self._snap_input_root = i_root
@@ -806,6 +833,7 @@ class SharpBatchQtWindow(QMainWindow):
             mirror_output_root=mirror_out,
             export_spz=self._spz_chk.isChecked(),
             spz_only=self._spz_only_chk.isChecked(),
+            spz_version=self._spz_version(),
         )
         if not jobs:
             if total_found == 0:
@@ -1097,6 +1125,7 @@ class SharpBatchQtWindow(QMainWindow):
                 skip = self._snap_skip
                 spz = self._snap_spz
                 spz_only = self._snap_spz_only
+                spz_version = self._snap_spz_version
                 rm_ply = self._snap_remove_ply_after_spz
                 m_out = self._snap_mirror_output
                 i_root = self._snap_input_root
@@ -1127,6 +1156,7 @@ class SharpBatchQtWindow(QMainWindow):
                 export_spz=spz,
                 spz_only=spz_only,
                 remove_ply_after_spz=rm_ply,
+                spz_version=spz_version,
             )
             if self._quit_app.is_set():
                 break

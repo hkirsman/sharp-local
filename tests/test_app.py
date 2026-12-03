@@ -553,6 +553,36 @@ def test_generate_writes_scene_and_lists_it(
     assert ply.get_data().startswith(b"ply\n")
 
 
+def test_generate_writes_the_asked_spz_version(
+    client, fake_sharp: FakeSharp, tmp_path: Path
+) -> None:
+    resp = client.post(
+        "/api/generate",
+        data={"file": _image(), "export_spz": "1", "spz_version": "2"},
+        content_type="multipart/form-data",
+    )
+    assert resp.status_code == 200
+    body = resp.get_json()
+    spz = client.get(body["spz_url"])
+    assert _spz_version(spz.get_data()) == 2
+    meta = json.loads((tmp_path / "outputs" / body["id"] / "meta.json").read_text(encoding="utf-8"))
+    assert meta["spz_version"] == 2
+
+
+def test_generate_rejects_unknown_spz_version_without_creating_scene(
+    client, fake_sharp: FakeSharp, tmp_path: Path
+) -> None:
+    resp = client.post(
+        "/api/generate",
+        data={"file": _image(), "export_spz": "1", "spz_version": "4"},
+        content_type="multipart/form-data",
+    )
+    assert resp.status_code == 400
+    assert resp.get_json() == {"error": "spz_version must be 2 or 3"}
+    outputs = tmp_path / "outputs"
+    assert not outputs.exists() or not any(outputs.iterdir())
+
+
 def test_generate_rejects_bad_limit_without_creating_scene(
     client, fake_sharp: FakeSharp, tmp_path: Path
 ) -> None:

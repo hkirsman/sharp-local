@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import functools
+import gzip
 import io
 import logging
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -378,8 +380,29 @@ SPZ_VERSIONS = (2, 3)
 """SPZ format versions ``export_ply_to_spz`` can write. 3 is GaussForge's default;
 2 is for readers that reject newer files, such as the Meta Spatial SDK."""
 
+DEFAULT_SPZ_VERSION = 3
 
-def export_ply_to_spz(ply_path: Path, spz_path: Path, spz_version: int = 3) -> bool:
+_SPZ_MAGIC = 0x5053474E  # "NGSP", little-endian, first in the gzipped header
+
+
+def spz_version_of(spz_path: Path) -> Optional[int]:
+    """The format version an ``.spz`` file was written in, or ``None`` when it is
+    not a readable SPZ file. An SPZ file is gzip; its header starts with the magic
+    number and the version, both little-endian 32-bit."""
+    try:
+        with gzip.open(spz_path, "rb") as f:
+            head = f.read(8)
+    except (OSError, EOFError):
+        return None
+    if len(head) < 8:
+        return None
+    magic, version = struct.unpack("<II", head)
+    return version if magic == _SPZ_MAGIC else None
+
+
+def export_ply_to_spz(
+    ply_path: Path, spz_path: Path, spz_version: int = DEFAULT_SPZ_VERSION
+) -> bool:
     """Write Niantic .spz from a SHARP splat PLY (vertex-only PLY for GaussForge).
 
     ``spz_version`` is one of ``SPZ_VERSIONS``; the versions differ only in how
@@ -412,6 +435,44 @@ def export_ply_to_spz(ply_path: Path, spz_path: Path, spz_version: int = 3) -> b
         return True
     except Exception:
         LOGGER.exception("SPZ export failed for %s", ply_path)
+        return False
+
+
+def rewrite_spz_version(spz_path: Path, spz_version: int) -> bool:
+    """Rewrite ``spz_path`` in place in ``spz_version``, from the SPZ itself.
+
+    For a sidecar whose PLY was removed after export: switching versions then
+    takes a moment instead of a new SHARP run. Returns ``True`` on success; on
+    failure the file is left as it was.
+    """
+    # GaussForge answers a file it cannot read with an empty splat, not an error.
+    if spz_version_of(spz_path) is None:
+        LOGGER.warning("Not an SPZ file, left as it is: %s", spz_path)
+        return False
+    try:
+        import gaussforge
+    except ImportError:
+        LOGGER.warning("gaussforge not importable; run: pip install gaussforge")
+        return False
+    tmp = spz_path.with_suffix(".spz.tmp")
+    try:
+        result = gaussforge.GaussForge().convert(
+            spz_path.read_bytes(), "spz", "spz", spz_version=spz_version
+        )
+        if "error" in result:
+            LOGGER.warning("SPZ version change failed: %s", result.get("error"))
+            return False
+        raw = result["data"]
+        tmp.write_bytes(raw if isinstance(raw, (bytes, bytearray)) else bytes(raw))
+        if spz_version_of(tmp) != spz_version:
+            LOGGER.warning("SPZ version change wrote another version for %s", spz_path)
+            tmp.unlink(missing_ok=True)
+            return False
+        tmp.replace(spz_path)
+        return True
+    except Exception:
+        tmp.unlink(missing_ok=True)
+        LOGGER.exception("SPZ version change failed for %s", spz_path)
         return False
 
 
@@ -590,13 +651,16 @@ def needs_ply_refresh(
     ply_path: Optional[Path] = None,
     *,
     require_spz: bool = False,
+    spz_version: int = DEFAULT_SPZ_VERSION,
 ) -> bool:
-    """True if the PLY (and optionally the .spz sidecar) needs (re)generating."""
+    """True if the PLY (and optionally the .spz sidecar) needs (re)generating.
+
+    An ``.spz`` in another version than ``spz_version`` needs regenerating too."""
     ply = sidecar_ply_path(image_path) if ply_path is None else ply_path
     if not ply.is_file():
         # PLY missing — but if SPZ exists and is current vs the image,
         # the work was already done (PLY was removed after SPZ export).
-        if require_spz and is_spz_current_for_image(ply, image_path):
+        if require_spz and is_spz_current_for_image(ply, image_path, spz_version):
             return False
         return True
     try:
@@ -604,15 +668,16 @@ def needs_ply_refresh(
             return True
     except OSError:
         return True
-    if require_spz and needs_spz_refresh(ply):
+    if require_spz and needs_spz_refresh(ply, spz_version):
         return True
     return False
 
 
-def needs_spz_refresh(ply_path: Path) -> bool:
+def needs_spz_refresh(ply_path: Path, spz_version: int = DEFAULT_SPZ_VERSION) -> bool:
     """True when ``ply_path`` exists and the ``.spz`` sidecar is missing or stale.
 
-    Stale means the SPZ file is older than the PLY (e.g. PLY was regenerated).
+    Stale means the SPZ file is older than the PLY (e.g. PLY was regenerated), or
+    in another version than ``spz_version``.
     """
     if not ply_path.is_file():
         return False
@@ -620,20 +685,27 @@ def needs_spz_refresh(ply_path: Path) -> bool:
     if not spz_path.is_file():
         return True
     try:
-        return spz_path.stat().st_mtime < ply_path.stat().st_mtime
+        if spz_path.stat().st_mtime < ply_path.stat().st_mtime:
+            return True
     except OSError:
         return True
+    return spz_version_of(spz_path) != spz_version
 
 
-def is_spz_current_for_image(ply_path: Path, image_path: Path) -> bool:
-    """True when ``ply_path`` has an ``.spz`` sidecar current vs ``image_path``."""
+def is_spz_current_for_image(
+    ply_path: Path, image_path: Path, spz_version: int = DEFAULT_SPZ_VERSION
+) -> bool:
+    """True when ``ply_path`` has an ``.spz`` sidecar current vs ``image_path``,
+    in version ``spz_version``."""
     spz_path = ply_path.with_suffix(".spz")
     if not spz_path.is_file():
         return False
     try:
-        return spz_path.stat().st_mtime >= image_path.stat().st_mtime
+        if spz_path.stat().st_mtime < image_path.stat().st_mtime:
+            return False
     except OSError:
         return False
+    return spz_version_of(spz_path) == spz_version
 
 
 @dataclass
@@ -662,6 +734,7 @@ def process_image_to_sidecar_ply(
     ply_output_path: Optional[Path] = None,
     export_spz: bool = True,
     remove_ply_after_spz: bool = True,
+    spz_version: int = DEFAULT_SPZ_VERSION,
 ) -> PlySidecarResult:
     """Run SHARP on ``image_path`` and write PLY beside it or at ``ply_output_path``; optional decimate + SPZ."""
     image_path = image_path.resolve()
@@ -736,7 +809,7 @@ def process_image_to_sidecar_ply(
     spz_error: Optional[str] = None
     if export_spz:
         spz_target = ply_path.with_suffix(".spz")
-        if export_ply_to_spz(ply_path, spz_target):
+        if export_ply_to_spz(ply_path, spz_target, spz_version):
             spz_path = spz_target
         else:
             spz_error = "SPZ export failed (gaussforge missing or conversion error)"
@@ -782,10 +855,10 @@ def process_image_to_sidecar_ply(
 
 
 def _skip_if_spz_current(
-    image_path: Path, ply_path: Path
+    image_path: Path, ply_path: Path, spz_version: int = DEFAULT_SPZ_VERSION
 ) -> Optional[PlySidecarResult]:
     """Return a skipped result if a current .spz exists for a missing PLY, else None."""
-    if not is_spz_current_for_image(ply_path, image_path):
+    if not is_spz_current_for_image(ply_path, image_path, spz_version):
         return None
     return PlySidecarResult(
         ok=True,
@@ -794,6 +867,26 @@ def _skip_if_spz_current(
         message="Skipped (SPZ up to date, PLY previously removed)",
         skipped=True,
         spz_path=ply_path.with_suffix(".spz"),
+    )
+
+
+def _rewrite_if_spz_other_version(
+    image_path: Path, ply_path: Path, spz_version: int
+) -> Optional[PlySidecarResult]:
+    """For a missing PLY whose ``.spz`` is current but in another version: rewrite
+    it in ``spz_version`` without running SHARP. ``None`` when that does not apply
+    or the rewrite failed (then the full pipeline runs)."""
+    spz_path = ply_path.with_suffix(".spz")
+    if not is_spz_current_for_image(ply_path, image_path, spz_version_of(spz_path) or 0):
+        return None
+    if not rewrite_spz_version(spz_path, spz_version):
+        return None
+    return PlySidecarResult(
+        ok=True,
+        image_path=image_path,
+        ply_path=ply_path,
+        message=f"SPZ rewritten as version {spz_version} (no new render)",
+        spz_path=spz_path,
     )
 
 
@@ -808,6 +901,7 @@ def update_ply_sidecar(
     export_spz: bool = True,
     spz_only: bool = False,
     remove_ply_after_spz: bool = True,
+    spz_version: int = DEFAULT_SPZ_VERSION,
 ) -> PlySidecarResult:
     """Skip, top up missing SPZ, SPZ-only from existing PLY, or run the full pipeline.
 
@@ -829,6 +923,9 @@ def update_ply_sidecar(
     When ``remove_ply_after_spz`` is set, the target ``.ply`` is deleted after a
     successful ``.spz`` write (batch use; keeps disk usage down).
 
+    ``.spz`` files are written in ``spz_version`` (one of ``SPZ_VERSIONS``); a
+    sidecar in another version is not up to date and is written again.
+
     ``elapsed_seconds`` on the result is wall time for this call (including
     skip / SPZ-only paths).
     """
@@ -843,6 +940,7 @@ def update_ply_sidecar(
         export_spz=export_spz,
         spz_only=spz_only,
         remove_ply_after_spz=remove_ply_after_spz,
+        spz_version=spz_version,
     )
     return replace(inner, elapsed_seconds=time.perf_counter() - t0)
 
@@ -858,6 +956,7 @@ def _update_ply_sidecar_inner(
     export_spz: bool = True,
     spz_only: bool = False,
     remove_ply_after_spz: bool = True,
+    spz_version: int = DEFAULT_SPZ_VERSION,
 ) -> PlySidecarResult:
     image_path = image_path.resolve()
     ply_path = (
@@ -876,7 +975,9 @@ def _update_ply_sidecar_inner(
             )
         if not ply_path.is_file():
             if skip_up_to_date:
-                skipped = _skip_if_spz_current(image_path, ply_path)
+                skipped = _skip_if_spz_current(
+                    image_path, ply_path, spz_version
+                ) or _rewrite_if_spz_other_version(image_path, ply_path, spz_version)
                 if skipped is not None:
                     return skipped
             return process_image_to_sidecar_ply(
@@ -887,6 +988,7 @@ def _update_ply_sidecar_inner(
                 ply_output_path=ply_path,
                 export_spz=export_spz,
                 remove_ply_after_spz=remove_ply_after_spz,
+                spz_version=spz_version,
             )
         if limit_splats and max_splats is not None and max_splats < 1:
             return PlySidecarResult(
@@ -899,7 +1001,10 @@ def _update_ply_sidecar_inner(
         spz_target = ply_path.with_suffix(".spz")
         if skip_up_to_date and spz_target.is_file():
             try:
-                if spz_target.stat().st_mtime >= ply_path.stat().st_mtime:
+                if (
+                    spz_target.stat().st_mtime >= ply_path.stat().st_mtime
+                    and spz_version_of(spz_target) == spz_version
+                ):
                     return PlySidecarResult(
                         ok=True,
                         image_path=image_path,
@@ -941,7 +1046,7 @@ def _update_ply_sidecar_inner(
                 if dres.fallback_reason:
                     decimate_error += f" (Fast skipped: {dres.fallback_reason})"
 
-        if export_ply_to_spz(ply_path, spz_target):
+        if export_ply_to_spz(ply_path, spz_target, spz_version):
             try:
                 count = count_ply_vertices(ply_path)
             except (OSError, ValueError):
@@ -997,7 +1102,9 @@ def _update_ply_sidecar_inner(
         )
 
     if skip_up_to_date and not ply_path.is_file() and export_spz:
-        skipped = _skip_if_spz_current(image_path, ply_path)
+        skipped = _skip_if_spz_current(
+            image_path, ply_path, spz_version
+        ) or _rewrite_if_spz_other_version(image_path, ply_path, spz_version)
         if skipped is not None:
             return skipped
 
@@ -1008,8 +1115,8 @@ def _update_ply_sidecar_inner(
             ply_stale = True
         if not ply_stale:
             spz_target = ply_path.with_suffix(".spz")
-            if export_spz and needs_spz_refresh(ply_path):
-                if export_ply_to_spz(ply_path, spz_target):
+            if export_spz and needs_spz_refresh(ply_path, spz_version):
+                if export_ply_to_spz(ply_path, spz_target, spz_version):
                     try:
                         count = count_ply_vertices(ply_path)
                     except (OSError, ValueError):
@@ -1060,4 +1167,5 @@ def _update_ply_sidecar_inner(
         ply_output_path=ply_path,
         export_spz=export_spz,
         remove_ply_after_spz=remove_ply_after_spz,
+        spz_version=spz_version,
     )

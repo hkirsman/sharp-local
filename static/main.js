@@ -16,6 +16,7 @@ const limitSplatsCheck = document.getElementById("limitSplatsCheck");
 const decimateSelect = document.getElementById("decimateSelect");
 const maxSplatsInput = document.getElementById("maxSplatsInput");
 const exportSpzCheck = document.getElementById("exportSpzCheck");
+const spzVersionSelect = document.getElementById("spzVersionSelect");
 const splatInfo = document.getElementById("splatInfo");
 const modelBanner = document.getElementById("modelBanner");
 const modelBannerMessage = document.getElementById("modelBannerMessage");
@@ -606,6 +607,13 @@ function syncMaxSplatsInputDisabled() {
 limitSplatsCheck.addEventListener("change", syncMaxSplatsInputDisabled);
 syncMaxSplatsInputDisabled();
 
+function syncSpzVersionDisabled() {
+  if (spzVersionSelect) spzVersionSelect.disabled = !exportSpzCheck.checked;
+}
+
+exportSpzCheck.addEventListener("change", syncSpzVersionDisabled);
+syncSpzVersionDisabled();
+
 btnGenerate.addEventListener("click", async () => {
   if (!currentFile) return;
   if (modelState !== "ready") {
@@ -622,6 +630,7 @@ btnGenerate.addEventListener("click", async () => {
     fd.append("decimate", decimateSelect?.value || "uniform");
   }
   fd.append("export_spz", exportSpzCheck.checked ? "1" : "0");
+  if (exportSpzCheck.checked) fd.append("spz_version", spzVersionSelect?.value || "3");
   setStatus("Generating…", "working");
   generateInFlight = true;
   syncGenerateEnabled();

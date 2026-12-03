@@ -130,3 +130,18 @@ def test_allow_network_is_off_by_default_and_saved(settings_file: Path) -> None:
     assert gs.load_batch_gui_settings()["allow_network"] is True
     gs.save_batch_gui_settings({"allow_network": "yes"})  # not a bool: default kept
     assert not settings_file.exists()
+
+
+def test_spz_version_is_saved(settings_file: Path) -> None:
+    assert gs.default_batch_gui_settings()["spz_version"] == 3
+    gs.save_batch_gui_settings({"spz_version": 2})
+    assert gs.load_batch_gui_settings()["spz_version"] == 2
+    gs.save_batch_gui_settings({"spz_version": 3})
+    assert not settings_file.exists()  # back at the defaults
+
+
+@pytest.mark.parametrize("saved", [4, "2", True, None, 2.0])
+def test_unknown_spz_version_falls_back_to_the_default(settings_file: Path, saved: object) -> None:
+    settings_file.parent.mkdir(parents=True)
+    settings_file.write_text(json.dumps({"spz_version": saved, "folder": "/x"}), encoding="utf-8")
+    assert gs.load_batch_gui_settings()["spz_version"] == 3

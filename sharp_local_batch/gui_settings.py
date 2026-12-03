@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 from typing import Any, Mapping
 
+from sharp_local_batch.core import DEFAULT_SPZ_VERSION, SPZ_VERSIONS
+
 
 _SCHEMA_VERSION = 1
 
@@ -25,6 +27,7 @@ def default_batch_gui_settings() -> dict[str, Any]:
         "decimation_method": "uniform",
         "skip_up_to_date": True,
         "export_spz": True,
+        "spz_version": DEFAULT_SPZ_VERSION,
         "spz_only": False,
         "remove_ply_after_spz": True,
         "mirror": False,
@@ -56,6 +59,13 @@ def _as_bool(value: object, default: bool) -> bool:
     return default
 
 
+def _as_spz_version(value: object) -> int:
+    """A saved SPZ version, or the default for anything not in ``SPZ_VERSIONS``."""
+    if isinstance(value, int) and not isinstance(value, bool) and value in SPZ_VERSIONS:
+        return value
+    return DEFAULT_SPZ_VERSION
+
+
 def _as_str(value: object, default: str) -> str:
     if isinstance(value, str):
         return value
@@ -81,6 +91,7 @@ def load_batch_gui_settings() -> dict[str, Any]:
             base[key] = _as_str(raw[key], base[key])
     if raw.get("decimation_method") in ("uniform", "adaptive", "fast"):
         base["decimation_method"] = raw["decimation_method"]
+    base["spz_version"] = _as_spz_version(raw.get("spz_version"))
     base["schema_version"] = _SCHEMA_VERSION
     return base
 
@@ -115,6 +126,8 @@ def _merged_equals_defaults(merged: Mapping[str, Any]) -> bool:
     if output_mirror != d["output_mirror"]:
         return False
     if merged.get("decimation_method", d["decimation_method"]) != d["decimation_method"]:
+        return False
+    if _as_spz_version(merged.get("spz_version")) != d["spz_version"]:
         return False
     return True
 

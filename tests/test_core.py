@@ -81,6 +81,41 @@ def test_export_ply_to_spz_defaults_to_version_3(tmp_path: Path) -> None:
     assert _spz_version(spz.read_bytes()) == 3
 
 
+def test_spz_version_of_reads_the_header(tmp_path: Path) -> None:
+    ply = write_splat_ply(tmp_path / "s.ply", 20)
+    for version in core.SPZ_VERSIONS:
+        spz = tmp_path / f"v{version}.spz"
+        core.export_ply_to_spz(ply, spz, spz_version=version)
+        assert core.spz_version_of(spz) == version
+
+
+@pytest.mark.parametrize(
+    "content", [b"", b"not gzip at all", gzip.compress(b"PLY!\x02\x00\x00\x00")]
+)
+def test_spz_version_of_unreadable_is_none(tmp_path: Path, content: bytes) -> None:
+    spz = tmp_path / "s.spz"
+    spz.write_bytes(content)
+    assert core.spz_version_of(spz) is None
+    assert core.spz_version_of(tmp_path / "missing.spz") is None
+
+
+def test_rewrite_spz_version_from_the_spz_itself(tmp_path: Path) -> None:
+    ply = write_splat_ply(tmp_path / "s.ply", 20)
+    spz = tmp_path / "s.spz"
+    core.export_ply_to_spz(ply, spz, spz_version=3)
+    ply.unlink()
+    assert core.rewrite_spz_version(spz, 2) is True
+    assert core.spz_version_of(spz) == 2
+    assert not (tmp_path / "s.spz.tmp").exists()
+
+
+def test_rewrite_spz_version_leaves_a_bad_file_alone(tmp_path: Path) -> None:
+    spz = tmp_path / "s.spz"
+    spz.write_bytes(b"not an spz")
+    assert core.rewrite_spz_version(spz, 2) is False
+    assert spz.read_bytes() == b"not an spz"
+
+
 def test_export_ply_to_spz_fails_on_garbage(tmp_path: Path) -> None:
     ply = tmp_path / "s.ply"
     ply.write_bytes(b"definitely not a ply")
@@ -338,6 +373,14 @@ def _touch(path: Path, mtime: float) -> Path:
     return path
 
 
+def _spz(path: Path, mtime: float, version: int = core.DEFAULT_SPZ_VERSION) -> Path:
+    """A real .spz in ``version``: freshness checks read its header."""
+    ply = write_splat_ply(path.with_name(path.stem + "-source.ply"), 10)
+    assert core.export_ply_to_spz(ply, path, spz_version=version)
+    ply.unlink()
+    return _touch(path, mtime)
+
+
 def test_needs_ply_refresh(tmp_path: Path) -> None:
     img = _touch(tmp_path / "a.jpg", 1000)
     ply = tmp_path / "a.ply"
@@ -345,8 +388,9 @@ def test_needs_ply_refresh(tmp_path: Path) -> None:
     _touch(ply, 2000)
     assert core.needs_ply_refresh(img) is False
     assert core.needs_ply_refresh(img, require_spz=True) is True  # no .spz yet
-    _touch(tmp_path / "a.spz", 2000)
+    _spz(tmp_path / "a.spz", 2000)
     assert core.needs_ply_refresh(img, require_spz=True) is False
+    assert core.needs_ply_refresh(img, require_spz=True, spz_version=2) is True
     _touch(img, 3000)  # photo edited after the splat was made
     assert core.needs_ply_refresh(img) is True
 
@@ -354,8 +398,9 @@ def test_needs_ply_refresh(tmp_path: Path) -> None:
 def test_needs_ply_refresh_spz_only_left(tmp_path: Path) -> None:
     """The PLY was removed after export; a current .spz counts as done."""
     img = _touch(tmp_path / "a.jpg", 1000)
-    _touch(tmp_path / "a.spz", 2000)
+    _spz(tmp_path / "a.spz", 2000)
     assert core.needs_ply_refresh(img, require_spz=True) is False
+    assert core.needs_ply_refresh(img, require_spz=True, spz_version=2) is True
     assert core.needs_ply_refresh(img, require_spz=False) is True
     _touch(img, 3000)
     assert core.needs_ply_refresh(img, require_spz=True) is True
@@ -366,10 +411,17 @@ def test_needs_spz_refresh(tmp_path: Path) -> None:
     assert core.needs_spz_refresh(ply) is False  # nothing to convert
     _touch(ply, 2000)
     assert core.needs_spz_refresh(ply) is True
-    _touch(tmp_path / "a.spz", 1000)
+    _spz(tmp_path / "a.spz", 1000)
     assert core.needs_spz_refresh(ply) is True  # stale
     _touch(tmp_path / "a.spz", 2000)
     assert core.needs_spz_refresh(ply) is False
+    assert core.needs_spz_refresh(ply, spz_version=2) is True  # other version
+
+
+def test_an_unreadable_spz_is_not_up_to_date(tmp_path: Path) -> None:
+    img = _touch(tmp_path / "a.jpg", 1000)
+    _touch(tmp_path / "a.spz", 2000)  # empty, as an interrupted write leaves it
+    assert core.is_spz_current_for_image(tmp_path / "a.ply", img) is False
 
 
 def test_try_remove_ply_after_spz(tmp_path: Path) -> None:
@@ -410,7 +462,7 @@ def test_update_skips_current_ply(tmp_path: Path, no_inference: None) -> None:
 
 def test_update_skips_when_only_current_spz_left(tmp_path: Path, no_inference: None) -> None:
     img = _touch(tmp_path / "a.jpg", 1000)
-    _touch(tmp_path / "a.spz", 2000)
+    _spz(tmp_path / "a.spz", 2000)
     result = core.update_ply_sidecar(img, skip_up_to_date=True, export_spz=True)
     assert result.ok and result.skipped
     assert result.spz_path == (tmp_path / "a.spz").resolve()
@@ -462,6 +514,45 @@ def test_update_spz_only_decimates_existing_ply(
     assert calls == [(10, adaptive)]
     assert (result.splat_count, result.splat_count_full, result.limit_applied) == (10, 30, True)
     assert ply.is_file() and (tmp_path / "a.spz").is_file()
+
+
+@pytest.mark.parametrize("spz_only", [False, True])
+def test_update_rewrites_spz_in_other_version_without_inference(
+    tmp_path: Path, no_inference: None, spz_only: bool
+) -> None:
+    """The PLY was removed after export: switching the version needs no new render."""
+    img = _touch(tmp_path / "a.jpg", 1000)
+    spz = _spz(tmp_path / "a.spz", 2000, version=3)
+    result = core.update_ply_sidecar(
+        img, skip_up_to_date=True, export_spz=True, spz_only=spz_only, spz_version=2
+    )
+    assert result.ok and not result.skipped
+    assert result.message == "SPZ rewritten as version 2 (no new render)"
+    assert core.spz_version_of(spz) == 2
+
+
+def test_update_rewrites_spz_in_other_version_from_its_ply(
+    tmp_path: Path, no_inference: None
+) -> None:
+    img = _touch(tmp_path / "a.jpg", 1000)
+    ply = write_splat_ply(tmp_path / "a.ply", 30)
+    os.utime(ply, (2000, 2000))
+    _spz(tmp_path / "a.spz", 3000, version=3)
+    result = core.update_ply_sidecar(
+        img, skip_up_to_date=True, export_spz=True, remove_ply_after_spz=False, spz_version=2
+    )
+    assert result.ok and not result.skipped
+    assert core.spz_version_of(tmp_path / "a.spz") == 2
+    assert ply.is_file()
+
+
+def test_update_skips_spz_already_in_the_asked_version(
+    tmp_path: Path, no_inference: None
+) -> None:
+    img = _touch(tmp_path / "a.jpg", 1000)
+    _spz(tmp_path / "a.spz", 2000, version=2)
+    result = core.update_ply_sidecar(img, skip_up_to_date=True, export_spz=True, spz_version=2)
+    assert result.ok and result.skipped
 
 
 def test_update_spz_only_requires_export(tmp_path: Path, no_inference: None) -> None:

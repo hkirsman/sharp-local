@@ -191,4 +191,6 @@ On failure, skip `raise_for_status()` and read `r.json()["error"]` instead.
 
 The web UI still uses JSON endpoints under `/api/` (e.g. `POST /api/generate`).
 New integrations should prefer `/health` and `/transform` above. `POST /api/generate`
-also returns **503** until the model is ready.
+also returns **503** until the model is ready. It takes the same optional `spz_version`
+field as `/transform` (`3` or `2`, anything else a **400**) for the `splat.spz` it writes
+when `export_spz` is on.

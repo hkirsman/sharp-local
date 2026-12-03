@@ -20,7 +20,9 @@ from sharp_local_batch.gui_settings import (
 )
 from sharp_local_batch.core import (
     DECIMATION_METHODS,
+    DEFAULT_SPZ_VERSION,
     PHOTOS_LIBRARY_MIRROR_HELP,
+    SPZ_VERSIONS,
     PlySidecarResult,
     default_macos_photos_library_path,
     format_elapsed_for_log,
@@ -51,6 +53,7 @@ class SharpBatchGui:
         self._method_var = tk.StringVar(value="Uniform")
         self._skip_up_to_date_var = tk.BooleanVar(value=True)
         self._spz_var = tk.BooleanVar(value=True)
+        self._spz_version_var = tk.StringVar(value=str(DEFAULT_SPZ_VERSION))
         self._spz_only_var = tk.BooleanVar(value=False)
         self._remove_ply_after_spz_var = tk.BooleanVar(value=True)
         self._watch_var = tk.BooleanVar(value=False)
@@ -71,6 +74,7 @@ class SharpBatchGui:
         self._snap_skip = True
         self._snap_spz = True
         self._snap_spz_only = False
+        self._snap_spz_version = DEFAULT_SPZ_VERSION
         self._snap_remove_ply_after_spz = False
         self._snap_mirror_output: Path | None = None
         self._snap_input_root: Path | None = None
@@ -107,6 +111,7 @@ class SharpBatchGui:
             "decimation_method": self._decimation_method(),
             "skip_up_to_date": self._skip_up_to_date_var.get(),
             "export_spz": self._spz_var.get(),
+            "spz_version": self._spz_version(),
             "spz_only": self._spz_only_var.get(),
             "remove_ply_after_spz": self._remove_ply_after_spz_var.get(),
             "mirror": self._mirror_var.get(),
@@ -137,6 +142,8 @@ class SharpBatchGui:
         self._method_var.set(METHOD_LABELS[DECIMATION_METHODS.index(method)] if method in DECIMATION_METHODS else METHOD_LABELS[0])
         self._skip_up_to_date_var.set(bool(d.get("skip_up_to_date", True)))
         self._spz_var.set(bool(d.get("export_spz", True)))
+        version = d.get("spz_version", DEFAULT_SPZ_VERSION)
+        self._spz_version_var.set(str(version if version in SPZ_VERSIONS else DEFAULT_SPZ_VERSION))
         self._spz_only_var.set(bool(d.get("spz_only", False)))
         self._remove_ply_after_spz_var.set(bool(d.get("remove_ply_after_spz", True)))
         self._output_mirror_var.set(str(d.get("output_mirror", "")))
@@ -316,6 +323,17 @@ class SharpBatchGui:
         row3b.pack(fill=tk.X, **pad)
         self._spz_cb = ttk.Checkbutton(row3b, text="Export SPZ", variable=self._spz_var)
         self._spz_cb.pack(side=tk.LEFT)
+        self._spz_version_label = ttk.Label(row3b, text="Version")
+        self._spz_version_label.pack(side=tk.LEFT, padx=(8, 4))
+        # 2 is for viewers that read only version 2, such as the Meta Spatial SDK.
+        self._spz_version_combo = ttk.Combobox(
+            row3b,
+            textvariable=self._spz_version_var,
+            values=[str(v) for v in SPZ_VERSIONS],
+            state="readonly",
+            width=3,
+        )
+        self._spz_version_combo.pack(side=tk.LEFT)
         self._spz_only_cb = ttk.Checkbutton(
             row3b,
             text="SPZ from existing PLY only (no new render)",
@@ -428,6 +446,10 @@ class SharpBatchGui:
         label = self._method_var.get()
         return DECIMATION_METHODS[METHOD_LABELS.index(label)] if label in METHOD_LABELS else "uniform"
 
+    def _spz_version(self) -> int:
+        value = self._spz_version_var.get()
+        return int(value) if value in {str(v) for v in SPZ_VERSIONS} else DEFAULT_SPZ_VERSION
+
     def _on_spz_only_toggle(self) -> None:
         if self._spz_only_var.get():
             self._spz_var.set(True)
@@ -438,7 +460,10 @@ class SharpBatchGui:
         self._sync_remove_ply_widgets()
 
     def _sync_remove_ply_widgets(self) -> None:
-        if self._spz_var.get():
+        spz_on = self._spz_var.get()
+        self._spz_version_label.state(["!disabled"] if spz_on else ["disabled"])
+        self._spz_version_combo.configure(state="readonly" if spz_on else "disabled")
+        if spz_on:
             self._remove_ply_cb.state(["!disabled"])
         else:
             self._remove_ply_after_spz_var.set(False)
@@ -514,6 +539,7 @@ class SharpBatchGui:
             self._snap_skip = skip
             self._snap_spz = spz
             self._snap_spz_only = spz_only
+            self._snap_spz_version = self._spz_version()
             self._snap_remove_ply_after_spz = rm_ply
             self._snap_mirror_output = m_out
             self._snap_input_root = i_root
@@ -775,6 +801,7 @@ class SharpBatchGui:
             mirror_output_root=mirror_out,
             export_spz=self._spz_var.get(),
             spz_only=self._spz_only_var.get(),
+            spz_version=self._spz_version(),
         )
         if not jobs:
             if total_found == 0:
@@ -1056,6 +1083,7 @@ class SharpBatchGui:
                 skip = self._snap_skip
                 spz = self._snap_spz
                 spz_only = self._snap_spz_only
+                spz_version = self._snap_spz_version
                 rm_ply = self._snap_remove_ply_after_spz
                 m_out = self._snap_mirror_output
                 i_root = self._snap_input_root
@@ -1086,6 +1114,7 @@ class SharpBatchGui:
                 export_spz=spz,
                 spz_only=spz_only,
                 remove_ply_after_spz=rm_ply,
+                spz_version=spz_version,
             )
 
             self._safe_after(0, self._on_job_done, r)
