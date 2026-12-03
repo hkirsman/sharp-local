@@ -461,6 +461,18 @@ def test_transform_spz_version_2(client, fake_sharp: FakeSharp) -> None:
     assert _spz_version(resp.get_data()) == 2
 
 
+def test_transform_releases_gpu_memory_after_inference(
+    client, fake_sharp: FakeSharp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    released: list[int] = []
+    monkeypatch.setattr(core, "release_gpu_memory", lambda: released.append(fake_sharp.predict_calls))
+    resp = client.post(
+        "/transform", data={"file": _image()}, content_type="multipart/form-data"
+    )
+    assert resp.status_code == 200
+    assert released == [1]
+
+
 @pytest.mark.parametrize("value", ["4", "1", "two", "2.0"])
 def test_transform_rejects_unknown_spz_version(
     client, fake_sharp: FakeSharp, value: str
