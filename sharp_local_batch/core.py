@@ -383,21 +383,51 @@ SPZ_VERSIONS = (2, 3)
 DEFAULT_SPZ_VERSION = 3
 
 _SPZ_MAGIC = 0x5053474E  # "NGSP", little-endian, first in the gzipped header
+_SPZ_HAS_EXTENSIONS = 0x2  # header flag: extension data follows the splats
+_SPZ_SH_COEFFS = {0: 0, 1: 3, 2: 8, 3: 15}  # per colour channel, by SH degree
+
+
+def _spz_payload_size(version: int, points: int, sh_degree: int) -> int:
+    """Uncompressed size of a version 2 or 3 SPZ without extensions: the 16-byte
+    header, then per splat 24-bit positions (9 bytes), alpha (1), colour (3),
+    scale (3), rotation (3 in version 2, 4 in version 3) and one byte per SH
+    coefficient."""
+    rotation = 3 if version == 2 else 4
+    per_point = 9 + 1 + 3 + 3 + rotation + 3 * _SPZ_SH_COEFFS[sh_degree]
+    return 16 + points * per_point
 
 
 def spz_version_of(spz_path: Path) -> Optional[int]:
     """The format version an ``.spz`` file was written in, or ``None`` when it is
-    not a readable SPZ file. An SPZ file is gzip; its header starts with the magic
-    number and the version, both little-endian 32-bit."""
+    not a whole, readable SPZ file.
+
+    An SPZ file is gzip. Its 16-byte header holds the magic number, the version and
+    the splat count (little-endian 32-bit), then the SH degree, fractional bits,
+    flags and a reserved byte. For versions 2 and 3 the gzip trailer's length must
+    match the size that header promises, so a truncated file reads as ``None``.
+    The whole stream is not inflated: a batch scan reads every sidecar.
+    """
     try:
         with gzip.open(spz_path, "rb") as f:
-            head = f.read(8)
-    except (OSError, EOFError):
+            head = f.read(16)
+        with open(spz_path, "rb") as f:
+            f.seek(-4, os.SEEK_END)
+            (inflated_size,) = struct.unpack("<I", f.read(4))
+    except (OSError, EOFError, struct.error):
         return None
-    if len(head) < 8:
+    if len(head) < 16:
         return None
-    magic, version = struct.unpack("<II", head)
-    return version if magic == _SPZ_MAGIC else None
+    magic, version, points, sh_degree, _bits, flags, _reserved = struct.unpack("<IIIBBBB", head)
+    if magic != _SPZ_MAGIC:
+        return None
+    if version not in SPZ_VERSIONS or flags & _SPZ_HAS_EXTENSIONS:
+        # Another layout: its size cannot be checked here, but its version is
+        # still what decides whether it gets written again.
+        return version
+    if sh_degree not in _SPZ_SH_COEFFS:
+        return None
+    expected = _spz_payload_size(version, points, sh_degree) % 2**32  # gzip keeps it mod 2^32
+    return version if inflated_size == expected else None
 
 
 def export_ply_to_spz(

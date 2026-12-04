@@ -99,6 +99,22 @@ def test_spz_version_of_unreadable_is_none(tmp_path: Path, content: bytes) -> No
     assert core.spz_version_of(tmp_path / "missing.spz") is None
 
 
+def test_spz_version_of_a_truncated_file_is_none(tmp_path: Path) -> None:
+    """A cut-off file whose header survived is not current: its trailer is gone."""
+    ply = write_splat_ply(tmp_path / "s.ply", 500)
+    spz = tmp_path / "s.spz"
+    core.export_ply_to_spz(ply, spz, spz_version=3)
+    spz.write_bytes(spz.read_bytes()[:-40])
+    assert core.spz_version_of(spz) is None
+
+
+def test_spz_version_of_a_header_alone_is_none(tmp_path: Path) -> None:
+    """Magic, version 3 and 10 splats promised, but no splats."""
+    spz = tmp_path / "s.spz"
+    spz.write_bytes(gzip.compress(b"NGSP" + (3).to_bytes(4, "little") + (10).to_bytes(4, "little") + bytes(4)))
+    assert core.spz_version_of(spz) is None
+
+
 def test_rewrite_spz_version_from_the_spz_itself(tmp_path: Path) -> None:
     ply = write_splat_ply(tmp_path / "s.ply", 20)
     spz = tmp_path / "s.spz"
