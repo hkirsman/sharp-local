@@ -543,7 +543,7 @@ def test_update_rewrites_spz_in_other_version_without_inference(
         img, skip_up_to_date=True, export_spz=True, spz_only=spz_only, spz_version=2
     )
     assert result.ok and not result.skipped
-    assert result.message == "SPZ rewritten as version 2 (no new render)"
+    assert result.message == "SPZ rewritten as v2 (no new render)"
     assert core.spz_version_of(spz) == 2
 
 

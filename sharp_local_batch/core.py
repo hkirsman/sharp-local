@@ -857,7 +857,7 @@ def process_image_to_sidecar_ply(
     if decimate_error:
         msg += f"; {decimate_error}"
     if spz_path:
-        msg += "; SPZ exported"
+        msg += f"; SPZ v{spz_version} exported"
     elif spz_error:
         msg += f"; {spz_error}"
 
@@ -917,7 +917,7 @@ def _rewrite_if_spz_other_version(
         ok=True,
         image_path=image_path,
         ply_path=ply_path,
-        message=f"SPZ rewritten as version {spz_version} (no new render)",
+        message=f"SPZ rewritten as v{spz_version} (no new render)",
         spz_path=spz_path,
     )
 
@@ -1083,7 +1083,7 @@ def _update_ply_sidecar_inner(
                 count = count_ply_vertices(ply_path)
             except (OSError, ValueError):
                 count = splat_count
-            msg = "SPZ exported (existing PLY only)"
+            msg = f"SPZ v{spz_version} exported (existing PLY only)"
             if count is not None:
                 msg += f" - {count:,} splats"
             if limit_applied and splat_count_full is not None and count is not None:
@@ -1153,7 +1153,7 @@ def _update_ply_sidecar_inner(
                         count = count_ply_vertices(ply_path)
                     except (OSError, ValueError):
                         count = None
-                    msg = "SPZ exported (PLY current)"
+                    msg = f"SPZ v{spz_version} exported (PLY current)"
                     if count is not None:
                         msg += f" — {count:,} splats"
                     ply_removed = False
