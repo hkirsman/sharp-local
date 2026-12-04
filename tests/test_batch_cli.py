@@ -15,6 +15,12 @@ from sharp_local_batch import core
 from sharp_local_batch.batch_runner import scan_jobs
 
 
+@pytest.fixture(autouse=True)
+def jpeg_is_supported(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The real list comes from ml-sharp, which CI does not check out."""
+    monkeypatch.setattr(core, "supported_image_suffixes", lambda: frozenset({".jpg"}))
+
+
 def _photo_with_spz(folder: Path, name: str, version: int) -> Path:
     """A photo whose PLY was removed after its .spz (``version``) was written."""
     img = folder / f"{name}.jpg"
