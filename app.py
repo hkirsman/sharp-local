@@ -484,6 +484,9 @@ def generate() -> Any:
     if decimate_err:
         return jsonify({"error": decimate_err}), 400
     do_spz = _parse_export_spz_form()
+    spz_version, spz_version_err = _parse_spz_version_form()
+    if spz_version_err:
+        return jsonify({"error": spz_version_err}), 400
 
     OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
     scene_id = str(uuid.uuid4())
@@ -544,7 +547,7 @@ def generate() -> Any:
                     decimate_error += f" (Fast skipped: {dres.fallback_reason})"
 
     spz_path = scene_dir / "splat.spz"
-    has_spz = export_ply_to_spz(ply_path, spz_path) if do_spz else False
+    has_spz = export_ply_to_spz(ply_path, spz_path, spz_version) if do_spz else False
 
     elapsed_seconds = round(time.perf_counter() - t0, 3)
 
@@ -555,6 +558,7 @@ def generate() -> Any:
         "width": width,
         "height": height,
         "has_spz": has_spz,
+        "spz_version": spz_version if has_spz else None,
         "splat_count": splat_count,
         "splat_count_full": splat_count_full,
         "splat_limit_applied": limit_applied,

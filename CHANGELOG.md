@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- **Version** next to **Export SPZ**, in SharpBatch, SharpWeb and the command
+  line (`--spz-version 2|3`): 3 is the default and works as before, 2 is for
+  viewers that read only version 2, such as the Meta Spatial SDK on Quest. A
+  batch run treats a `.spz` in the other version as out of date; when its PLY
+  was removed, the `.spz` is rewritten from itself, with no new render (#57).
+
 ## [0.3.0] - 2026-12-03
 
 Limiting the splat count can take about a second instead of ten, memory goes

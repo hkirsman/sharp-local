@@ -11,6 +11,7 @@ from watchdog.events import FileSystemEventHandler
 from watchdog.observers import Observer
 
 from sharp_local_batch.core import (
+    DEFAULT_SPZ_VERSION,
     PlySidecarResult,
     effective_batch_scan_root,
     is_spz_current_for_image,
@@ -33,6 +34,7 @@ def scan_jobs(
     mirror_output_root: Optional[Path] = None,
     export_spz: bool = True,
     spz_only: bool = False,
+    spz_version: int = DEFAULT_SPZ_VERSION,
 ) -> tuple[list[Path], int]:
     """Images under ``root`` that need work (or all images if ``force_all``).
 
@@ -45,6 +47,9 @@ def scan_jobs(
     when ``.spz`` is missing, stale vs that PLY, or when ``force_all`` is
     set.  The worker converts PLY → SPZ without SHARP only when the PLY
     already exists.
+
+    An ``.spz`` in another version than ``spz_version`` counts as stale, so
+    changing the version queues every image whose sidecar is in the old one.
 
     Returns ``(jobs, total_supported_images)`` where *total_supported_images* is the
     count of supported files found before the PLY-freshness filter — useful to tell
@@ -64,10 +69,10 @@ def scan_jobs(
                 if not ply.is_file():
                     if force_all:
                         return True
-                    return not is_spz_current_for_image(ply, p)
+                    return not is_spz_current_for_image(ply, p, spz_version)
                 if force_all:
                     return True
-                return needs_spz_refresh(ply)
+                return needs_spz_refresh(ply, spz_version)
 
             return [p for p in paths if _spz_only_need(p)], total
 
@@ -81,10 +86,10 @@ def scan_jobs(
             if not target.is_file():
                 if force_all:
                     return True
-                return not is_spz_current_for_image(target, p)
+                return not is_spz_current_for_image(target, p, spz_version)
             if force_all:
                 return True
-            return needs_spz_refresh(target)
+            return needs_spz_refresh(target, spz_version)
 
         return [p for p in paths if _spz_only_need_m(p)], total
 
@@ -93,7 +98,9 @@ def scan_jobs(
     root_r = root.resolve()
     if mirror_output_root is None:
         return [
-            p for p in paths if needs_ply_refresh(p, require_spz=export_spz)
+            p
+            for p in paths
+            if needs_ply_refresh(p, require_spz=export_spz, spz_version=spz_version)
         ], total
     out_r = mirror_output_root.resolve()
 
@@ -102,7 +109,9 @@ def scan_jobs(
             target = mirrored_ply_path(p, root_r, out_r)
         except ValueError:
             return True
-        return needs_ply_refresh(p, target, require_spz=export_spz)
+        return needs_ply_refresh(
+            p, target, require_spz=export_spz, spz_version=spz_version
+        )
 
     return [p for p in paths if _needs_work(p)], total
 
@@ -215,6 +224,7 @@ def worker_loop(
     spz_only: bool = False,
     remove_ply_after_spz: bool = True,
     decimation_method: str = "uniform",
+    spz_version: int = DEFAULT_SPZ_VERSION,
 ) -> None:
     """Drain ``job_q`` until ``None`` sentinel or ``stop_event``."""
     while True:
@@ -261,5 +271,6 @@ def worker_loop(
                 export_spz=export_spz,
                 spz_only=spz_only,
                 remove_ply_after_spz=remove_ply_after_spz,
+                spz_version=spz_version,
             )
         )
