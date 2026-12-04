@@ -377,8 +377,10 @@ def decimate_ply(
 
 
 SPZ_VERSIONS = (2, 3)
-"""SPZ format versions ``export_ply_to_spz`` can write. 3 is GaussForge's default;
-2 is for readers that reject newer files, such as the Meta Spatial SDK."""
+"""SPZ format versions this app writes: the gzip ones. 3 is GaussForge's default;
+2 is for readers that reject newer files, such as the Meta Spatial SDK. GaussForge
+0.6.0 can also write version 4 (a plain header, then ZSTD streams), which
+``spz_version_of`` does not read yet."""
 
 DEFAULT_SPZ_VERSION = 3
 
