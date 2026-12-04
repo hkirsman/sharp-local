@@ -115,6 +115,21 @@ def test_spz_version_of_a_header_alone_is_none(tmp_path: Path) -> None:
     assert core.spz_version_of(spz) is None
 
 
+def _hand_spz(version: int, points: int, sh_degree: int, per_point: int) -> bytes:
+    header = b"NGSP" + version.to_bytes(4, "little") + points.to_bytes(4, "little")
+    return gzip.compress(header + bytes([sh_degree, 12, 0, 0]) + bytes(points * per_point))
+
+
+def test_spz_version_of_reads_sh_degree_4(tmp_path: Path) -> None:
+    """Version 3 allows SH degree 4: 24 coefficients per colour, 9 + 1 + 3 + 3 + 4 + 72
+    bytes a splat."""
+    spz = tmp_path / "s.spz"
+    spz.write_bytes(_hand_spz(3, 5, 4, 92))
+    assert core.spz_version_of(spz) == 3
+    spz.write_bytes(_hand_spz(3, 5, 5, 92))  # no such degree
+    assert core.spz_version_of(spz) is None
+
+
 def test_rewrite_spz_version_from_the_spz_itself(tmp_path: Path) -> None:
     ply = write_splat_ply(tmp_path / "s.ply", 20)
     spz = tmp_path / "s.spz"

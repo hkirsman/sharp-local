@@ -386,7 +386,9 @@ DEFAULT_SPZ_VERSION = 3
 
 _SPZ_MAGIC = 0x5053474E  # "NGSP", little-endian, first in the gzipped header
 _SPZ_HAS_EXTENSIONS = 0x2  # header flag: extension data follows the splats
-_SPZ_SH_COEFFS = {0: 0, 1: 3, 2: 8, 3: 15}  # per colour channel, by SH degree
+# Per colour channel, by SH degree. Degree 4 came with version 3 (Niantic's own
+# loader rejects it below that), but the layout is the same either way.
+_SPZ_SH_COEFFS = {0: 0, 1: 3, 2: 8, 3: 15, 4: 24}
 
 
 def _spz_payload_size(version: int, points: int, sh_degree: int) -> int:
