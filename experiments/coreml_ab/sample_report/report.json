@@ -1,0 +1,27 @@
+{
+  "when": "2026-12-05 22:36:01",
+  "photo": "/Users/hannes/InjectZ/smoke-test/pystereo-bench/in/smoke.jpg",
+  "model": "/Users/hannes/Sites/Vaela/tmp/sharp-coreml-ab/sharp.mlpackage",
+  "runner": "/Users/hannes/Sites/Vaela/tmp/sharp-coreml-ab/bench/run_sharp",
+  "pytorch": {
+    "device": "mps",
+    "f_px": 3120.1886037669137,
+    "width": 4000,
+    "height": 3000,
+    "n_gaussians": 1179648,
+    "cold_wall_s": 19.32,
+    "warm_wall_s": 11.07,
+    "ply_cold": "/Users/hannes/Sites/Vaela/tmp/sharp-local-gh-coreml/experiments/coreml_ab/out/pytorch_cold.ply",
+    "ply_warm": "/Users/hannes/Sites/Vaela/tmp/sharp-local-gh-coreml/experiments/coreml_ab/out/pytorch_warm.ply"
+  },
+  "coreml": {
+    "f_cli": 1198.152423846495,
+    "n_gaussians": 1179648,
+    "cold_wall_s": 16.07,
+    "cold_infer_s": 7.96,
+    "warm_wall_s": 11.9,
+    "warm_infer_s": 7.6,
+    "ply_cold": "/Users/hannes/Sites/Vaela/tmp/sharp-local-gh-coreml/experiments/coreml_ab/out/coreml_cold.ply",
+    "ply_warm": "/Users/hannes/Sites/Vaela/tmp/sharp-local-gh-coreml/experiments/coreml_ab/out/coreml_warm.ply"
+  }
+}
