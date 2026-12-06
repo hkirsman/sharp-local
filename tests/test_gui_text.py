@@ -12,9 +12,14 @@ def test_default_method_is_adaptive() -> None:
     assert DEFAULT_DECIMATION_METHOD == "adaptive"
 
 
+def test_the_menu_lists_every_method_once_default_first() -> None:
+    assert sorted(gui_text.MENU_METHODS) == sorted(DECIMATION_METHODS)
+    assert gui_text.MENU_METHODS[0] == DEFAULT_DECIMATION_METHOD
+
+
 def test_every_method_has_a_label_that_names_it() -> None:
-    assert len(gui_text.METHOD_LABELS) == len(DECIMATION_METHODS)
-    for method, label in zip(DECIMATION_METHODS, gui_text.METHOD_LABELS):
+    assert len(gui_text.METHOD_LABELS) == len(gui_text.MENU_METHODS)
+    for method, label in zip(gui_text.MENU_METHODS, gui_text.METHOD_LABELS):
         assert label.lower().startswith(method)
         assert "experimental" not in label.lower()
 

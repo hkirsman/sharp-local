@@ -170,7 +170,7 @@ def _cli_main() -> int:
         default=DEFAULT_DECIMATION_METHOD,
         help=(
             "With --limit-splats: adaptive (default; the smoothest, the slowest), "
-            "uniform (looks the same, quicker, can flicker when you move) or fast "
+            "uniform (looks the same, faster, may be less smooth) or fast "
             "(the quickest, for browsing; a grid shows up close; falls back to "
             "uniform when the file is not straight from SHARP or there is no GPU)"
         ),

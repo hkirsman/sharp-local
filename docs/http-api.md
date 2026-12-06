@@ -111,8 +111,8 @@ Synchronous: hold the connection until the splat file is ready.
   (required with it, 1 to 10,000,000) with splat-transform.
 - `decimate` (optional) - `adaptive` (the default) gives the smoothest splat
   to move around in and is the slowest (about 18 s to reach 700,000 splats on
-  an M4); `uniform` looks the same and takes about 10 s, but the splat can
-  stutter and flicker when the viewer moves; `fast` is the quickest by far
+  an M4); `uniform` looks the same and takes about 10 s, but may be less
+  smooth to move around in; `fast` is the quickest by far
   (under a second), with a grid pattern up close and softer distant detail. It
   merges neighbouring SHARP splats on the GPU and uses `uniform` when that does
   not apply or the server has no CUDA or Apple MPS GPU.

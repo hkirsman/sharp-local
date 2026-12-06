@@ -39,7 +39,6 @@ from sharp_local_batch.gui_settings import (
     save_batch_gui_settings,
 )
 from sharp_local_batch.core import (
-    DECIMATION_METHODS,
     DEFAULT_DECIMATION_METHOD,
     DEFAULT_SPZ_VERSION,
     PHOTOS_LIBRARY_MIRROR_HELP,
@@ -57,6 +56,8 @@ from sharp_local_batch.gui_text import (
     METHOD_TOOLTIP,
     SPZ_ONLY_LABEL,
     SPZ_ONLY_TOOLTIP,
+    method_for_label,
+    method_label,
 )
 from sharp_local_batch.network import server_status
 
@@ -438,9 +439,7 @@ class SharpBatchQtWindow(QMainWindow):
         self._limit_chk.setChecked(bool(d.get("limit_splats", False)))
         self._max_edit.setText(str(d.get("max_splats", "500000")))
         method = str(d.get("decimation_method", DEFAULT_DECIMATION_METHOD))
-        if method not in DECIMATION_METHODS:
-            method = DEFAULT_DECIMATION_METHOD
-        self._method_combo.setCurrentIndex(DECIMATION_METHODS.index(method))
+        self._method_combo.setCurrentText(method_label(method))
         self._spz_chk.setChecked(bool(d.get("export_spz", True)))
         version = d.get("spz_version", DEFAULT_SPZ_VERSION)
         self._spz_version_combo.setCurrentIndex(
@@ -497,7 +496,7 @@ class SharpBatchQtWindow(QMainWindow):
             w.setEnabled(on)
 
     def _decimation_method(self) -> str:
-        return DECIMATION_METHODS[self._method_combo.currentIndex()]
+        return method_for_label(self._method_combo.currentText())
 
     def _spz_version(self) -> int:
         return SPZ_VERSIONS[self._spz_version_combo.currentIndex()]
