@@ -17,10 +17,14 @@ without them (see CLAUDE.md).
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+
+# ml-sharp's logger name, so the log reads as it did with predict_image.
+LOGGER = logging.getLogger("sharp.cli.predict")
 
 
 def decompose_covariance_matrices(covariance_matrices: Any) -> tuple[Any, Any]:
@@ -91,6 +95,7 @@ def _predict_image(predictor: Any, image: np.ndarray, f_px: float, device: Any) 
 
     internal_shape = (1536, 1536)
 
+    LOGGER.info("Running preprocessing.")
     image_pt = torch.from_numpy(image.copy()).float().to(device).permute(2, 0, 1) / 255.0
     _, height, width = image_pt.shape
     disparity_factor = torch.tensor([f_px / width]).float().to(device)
@@ -103,8 +108,10 @@ def _predict_image(predictor: Any, image: np.ndarray, f_px: float, device: Any) 
     )
 
     # Gaussians in NDC space.
+    LOGGER.info("Running inference.")
     gaussians_ndc = predictor(image_resized_pt, disparity_factor)
 
+    LOGGER.info("Running postprocessing.")
     intrinsics = (
         torch.tensor(
             [

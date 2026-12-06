@@ -78,6 +78,35 @@ def test_unprojection_matches_ml_sharp(sharp_modules: tuple[Any, Any]) -> None:
     torch.testing.assert_close(_covariances(G, got), _covariances(G, expected), rtol=1e-5, atol=1e-9)
 
 
+def test_predict_image_matches_ml_sharp_and_logs_its_steps(
+    sharp_modules: tuple[Any, Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    torch, G = sharp_modules
+    import numpy as np
+    from sharp.cli.predict import predict_image as ml_sharp_predict_image
+
+    ndc = _gaussians(torch, G, 3000)
+    calls: list[tuple[tuple[int, ...], float]] = []
+
+    def predictor(image: Any, disparity_factor: Any) -> Any:
+        calls.append((tuple(image.shape), float(disparity_factor)))
+        return ndc
+
+    image = np.random.default_rng(3).integers(0, 256, (30, 40, 3), dtype=np.uint8)
+    expected = ml_sharp_predict_image(predictor, image, 35.0, torch.device("cpu"))
+    with caplog.at_level("INFO", logger="sharp.cli.predict"):
+        got = sharp_post.predict_image(predictor, image, 35.0, torch.device("cpu"))
+
+    assert calls[0] == calls[1] == ((1, 3, 1536, 1536), pytest.approx(35.0 / 40))
+    assert [r.getMessage() for r in caplog.records if r.name == "sharp.cli.predict"] == [
+        "Running preprocessing.",
+        "Running inference.",
+        "Running postprocessing.",
+    ]
+    assert torch.equal(got.mean_vectors, expected.mean_vectors)
+    torch.testing.assert_close(_covariances(G, got), _covariances(G, expected), rtol=1e-5, atol=1e-9)
+
+
 def test_decomposition_keeps_svd_order_and_handles_flat_splats(
     sharp_modules: tuple[Any, Any],
 ) -> None:
