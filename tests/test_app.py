@@ -21,7 +21,7 @@ import pytest
 
 import app as web_app
 from conftest import FakeModelManager, write_splat_ply
-from sharp_local_batch import core, gpu_decimate
+from sharp_local_batch import core, gpu_decimate, sharp_post
 from sharp_local_batch.core import count_ply_vertices
 
 
@@ -55,27 +55,21 @@ class FakeSharp:
         io_mod.get_supported_image_extensions = lambda: [".jpg", ".jpeg", ".png"]
         io_mod.load_rgb = lambda path: (np.zeros((48, 64, 3), dtype="f4"), None, 50.0)
 
-        gaussians_mod = types.ModuleType("sharp.utils.gaussians")
-        gaussians_mod.save_ply = lambda g, f_px, shape, path: write_splat_ply(
-            Path(path), self.splat_count
-        )
-
-        predict_mod = types.ModuleType("sharp.cli.predict")
-
         def predict_image(predictor: Any, image: Any, f_px: float, device: Any) -> str:
             self.predict_calls += 1
             return "gaussians"
 
-        predict_mod.predict_image = predict_image
+        monkeypatch.setattr(sharp_post, "predict_image", predict_image)
+        monkeypatch.setattr(
+            sharp_post,
+            "save_ply",
+            lambda g, f_px, shape, path: write_splat_ply(Path(path), self.splat_count),
+        )
 
         utils_mod = types.ModuleType("sharp.utils")
         utils_mod.io = io_mod
-        utils_mod.gaussians = gaussians_mod
-        cli_mod = types.ModuleType("sharp.cli")
-        cli_mod.predict = predict_mod
         sharp_mod = types.ModuleType("sharp")
         sharp_mod.utils = utils_mod
-        sharp_mod.cli = cli_mod
 
         torch_mod = types.ModuleType("torch")
         torch_mod.device = lambda name: name
@@ -84,9 +78,6 @@ class FakeSharp:
             "sharp": sharp_mod,
             "sharp.utils": utils_mod,
             "sharp.utils.io": io_mod,
-            "sharp.utils.gaussians": gaussians_mod,
-            "sharp.cli": cli_mod,
-            "sharp.cli.predict": predict_mod,
             "torch": torch_mod,
         }.items():
             monkeypatch.setitem(sys.modules, name, mod)
@@ -505,7 +496,7 @@ def test_transform_inference_failure_is_500(
     def boom(*_args: Any) -> None:
         raise RuntimeError("out of memory")
 
-    monkeypatch.setattr(sys.modules["sharp.cli.predict"], "predict_image", boom)
+    monkeypatch.setattr(sharp_post, "predict_image", boom)
     resp = client.post("/transform", data={"file": _image()}, content_type="multipart/form-data")
     assert resp.status_code == 500
     assert "Inference failed" in resp.get_json()["error"]
@@ -637,7 +628,7 @@ def test_generate_inference_failure_removes_scene(
     def boom(*_args: Any) -> None:
         raise RuntimeError("out of memory")
 
-    monkeypatch.setattr(sys.modules["sharp.cli.predict"], "predict_image", boom)
+    monkeypatch.setattr(sharp_post, "predict_image", boom)
     resp = client.post("/api/generate", data={"file": _image()}, content_type="multipart/form-data")
     assert resp.status_code == 500
     assert list((tmp_path / "outputs").iterdir()) == []

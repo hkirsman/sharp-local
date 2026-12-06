@@ -24,6 +24,7 @@ SHARP checkpoint (~2.6 GB) must be downloaded explicitly before inference:
 - **`app.py`** - Flask app. Serves browser UI (`/`), JSON API (`/api/*`), and the HTTP splat service (`GET /health`, `POST /transform`).
 - **`sharp_local_batch/`** - Python package:
   - `core.py` - shared inference logic, PLY I/O, splat-transform decimation, SPZ export via gaussforge. GPU jobs run inside `gpu_turn()`: `PREDICT_LOCK` serializes them, and PyTorch's GPU cache is released when each ends.
+  - `sharp_post.py` - faster copies of ml-sharp's `predict_image` and `save_ply` (same output; `eigh` instead of SVD, no per-row Python tuples). Inference calls these, not ml-sharp's.
   - `batch_runner.py` - job scanning and folder watching for the batch tool.
   - `gui_qt.py` / `gui.py` - PySide6 (preferred) and Tk fallback GUIs.
   - `gui_settings.py` - the batch window's saved settings (`~/.sharp_local_batch/gui_settings.json`).

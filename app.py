@@ -468,9 +468,8 @@ def generate() -> Any:
 
     ensure_sharp_imports()
     from sharp.utils import io as sharp_io
-    from sharp.utils.gaussians import save_ply
 
-    from sharp.cli.predict import predict_image
+    from sharp_local_batch.sharp_post import predict_image, save_ply
 
     ext = Path(upload.filename).suffix
     allowed = set(sharp_io.get_supported_image_extensions())
@@ -620,8 +619,7 @@ def transform() -> Any:
     try:
         ensure_sharp_imports()
         from sharp.utils import io as sharp_io
-        from sharp.utils.gaussians import save_ply
-        from sharp.cli.predict import predict_image
+        from sharp_local_batch.sharp_post import predict_image, save_ply
         allowed = {e.lower() for e in sharp_io.get_supported_image_extensions()}
     except RuntimeError as e:
         LOGGER.warning("SHARP not ready for %s: %s", name, e)

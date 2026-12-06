@@ -12,6 +12,12 @@ All notable changes to this project will be documented in this file.
   batch run treats a `.spz` in the other version as out of date; when its PLY
   was removed, the `.spz` is rewritten from itself, with no new render (#57).
 
+### Changed
+
+- Each splat takes about 1.4 s less after the model has run (about 12% on an
+  M4): the PLY is written in a fraction of the time and the splat shapes are
+  worked out faster. The files are the same as before (#61).
+
 ## [0.3.0] - 2026-12-03
 
 Limiting the splat count can take about a second instead of ten, memory goes

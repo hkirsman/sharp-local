@@ -792,9 +792,9 @@ def process_image_to_sidecar_ply(
             )
 
     ensure_sharp_imports()
-    from sharp.cli.predict import predict_image
     from sharp.utils import io as sharp_io
-    from sharp.utils.gaussians import save_ply
+
+    from sharp_local_batch.sharp_post import predict_image, save_ply
 
     import torch
 
