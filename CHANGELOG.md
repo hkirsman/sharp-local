@@ -14,6 +14,24 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- **Adaptive** is the default **Method** for **Limit splat count**, in
+  SharpBatch, SharpWeb, the command line and the HTTP API when `decimate` is
+  not sent. It looks the same as Uniform and is smoother to move around in, at
+  about 8 s more per photo at 700,000 splats on an M4. Saved batch settings
+  keep the method they have; **Reset settings** picks Adaptive (#63).
+- The **Method** menu says what each method is for: **Adaptive - smoothest**,
+  **Uniform - quicker, can flicker** and **Fast - quickest, for browsing**.
+  Fast is no longer marked experimental (#63).
+- The batch window lists each option under the checkbox it belongs to, and
+  greys out the whole line when that checkbox is off. **SPZ from existing PLY
+  only** is now **Only convert existing PLY files (no new splats)**. The
+  batch's state shows next to **Batch progress**, and nothing while idle (#64).
+- **Skip up-to-date PLY** is gone from the batch window: **Reprocess all** alone
+  decides, like `--force-all` on the command line. Off, photos whose PLY or
+  `.spz` is up to date are skipped, also when **Watch folder** sees a file
+  change (#64).
+- **Stop** is greyed out unless photos are waiting, and the next step stands
+  out: **Download** while the model is missing, then **Start batch** (#64).
 - Each splat takes about 1.4 s less after the model has run (about 12% on an
   M4): the PLY is written in a fraction of the time and the splat shapes are
   worked out faster. The files are the same as before (#61).

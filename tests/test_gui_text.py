@@ -1,0 +1,41 @@
+"""The method menu's labels both batch windows show (#63)."""
+
+from __future__ import annotations
+
+import pytest
+
+from sharp_local_batch import gui_text
+from sharp_local_batch.core import DECIMATION_METHODS, DEFAULT_DECIMATION_METHOD
+
+
+def test_default_method_is_adaptive() -> None:
+    assert DEFAULT_DECIMATION_METHOD == "adaptive"
+
+
+def test_every_method_has_a_label_that_names_it() -> None:
+    assert len(gui_text.METHOD_LABELS) == len(DECIMATION_METHODS)
+    for method, label in zip(DECIMATION_METHODS, gui_text.METHOD_LABELS):
+        assert label.lower().startswith(method)
+        assert "experimental" not in label.lower()
+
+
+@pytest.mark.parametrize("method", DECIMATION_METHODS)
+def test_label_and_method_round_trip(method: str) -> None:
+    assert gui_text.method_for_label(gui_text.method_label(method)) == method
+
+
+def test_unknown_values_fall_back_to_the_default() -> None:
+    assert gui_text.method_label("best") == gui_text.method_label(DEFAULT_DECIMATION_METHOD)
+    # A label from before #63, as an old Tk setting could hold it.
+    assert gui_text.method_for_label("Fast (GPU, experimental)") == DEFAULT_DECIMATION_METHOD
+
+
+def test_text_uses_ascii_hyphens() -> None:
+    texts = [
+        *gui_text.METHOD_LABELS,
+        gui_text.METHOD_TOOLTIP,
+        gui_text.SPZ_ONLY_LABEL,
+        gui_text.SPZ_ONLY_TOOLTIP,
+    ]
+    for text in texts:
+        assert "–" not in text and "—" not in text

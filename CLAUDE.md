@@ -28,6 +28,7 @@ SHARP checkpoint (~2.6 GB) must be downloaded explicitly before inference:
   - `batch_runner.py` - job scanning and folder watching for the batch tool.
   - `gui_qt.py` / `gui.py` - PySide6 (preferred) and Tk fallback GUIs.
   - `gui_settings.py` - the batch window's saved settings (`~/.sharp_local_batch/gui_settings.json`).
+  - `gui_text.py` - wording both batch windows share (the Method menu's labels and tooltip).
   - `model_download.py` - background checkpoint download manager (idle/downloading/ready/error state machine).
   - `logging_config.py` - stderr logging, plus a log file under Application Support / LocalAppData when frozen.
   - `web_launch_dialog.py` - SharpWeb's small window showing the URL.

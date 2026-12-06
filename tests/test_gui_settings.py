@@ -22,6 +22,21 @@ def test_defaults_when_no_file(settings_file: Path) -> None:
     assert gs.load_batch_gui_settings() == gs.default_batch_gui_settings()
 
 
+def test_default_method_is_adaptive_and_a_saved_uniform_is_kept(settings_file: Path) -> None:
+    assert gs.default_batch_gui_settings()["decimation_method"] == "adaptive"
+    gs.save_batch_gui_settings({**gs.default_batch_gui_settings(), "decimation_method": "uniform"})
+    assert gs.load_batch_gui_settings()["decimation_method"] == "uniform"
+
+
+def test_a_saved_skip_setting_from_before_is_ignored(settings_file: Path) -> None:
+    # Skip up-to-date PLY was merged into Reprocess all (#64).
+    settings_file.parent.mkdir(parents=True)
+    settings_file.write_text(json.dumps({"skip_up_to_date": False}), encoding="utf-8")
+    loaded = gs.load_batch_gui_settings()
+    assert "skip_up_to_date" not in loaded
+    assert loaded == gs.default_batch_gui_settings()
+
+
 def test_save_and_load_round_trip(settings_file: Path) -> None:
     changed = {
         **gs.default_batch_gui_settings(),

@@ -6,7 +6,12 @@ import json
 from pathlib import Path
 from typing import Any, Mapping
 
-from sharp_local_batch.core import DEFAULT_SPZ_VERSION, SPZ_VERSIONS
+from sharp_local_batch.core import (
+    DECIMATION_METHODS,
+    DEFAULT_DECIMATION_METHOD,
+    DEFAULT_SPZ_VERSION,
+    SPZ_VERSIONS,
+)
 
 
 _SCHEMA_VERSION = 1
@@ -24,8 +29,7 @@ def default_batch_gui_settings() -> dict[str, Any]:
         "force_all": False,
         "limit_splats": False,
         "max_splats": "500000",
-        "decimation_method": "uniform",
-        "skip_up_to_date": True,
+        "decimation_method": DEFAULT_DECIMATION_METHOD,
         "export_spz": True,
         "spz_version": DEFAULT_SPZ_VERSION,
         "spz_only": False,
@@ -41,7 +45,6 @@ _BOOL_KEYS = (
     "recursive",
     "force_all",
     "limit_splats",
-    "skip_up_to_date",
     "export_spz",
     "spz_only",
     "remove_ply_after_spz",
@@ -89,7 +92,7 @@ def load_batch_gui_settings() -> dict[str, Any]:
     for key in ("folder", "max_splats", "output_mirror"):
         if key in raw:
             base[key] = _as_str(raw[key], base[key])
-    if raw.get("decimation_method") in ("uniform", "adaptive", "fast"):
+    if raw.get("decimation_method") in DECIMATION_METHODS:
         base["decimation_method"] = raw["decimation_method"]
     base["spz_version"] = _as_spz_version(raw.get("spz_version"))
     base["schema_version"] = _SCHEMA_VERSION

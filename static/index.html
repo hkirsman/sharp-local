@@ -100,11 +100,11 @@
               class="splat-limit-input"
               disabled
               aria-label="How splats are removed when limiting"
-              title="Uniform: removes splats at the same rate everywhere, with less memory.&#10;Adaptive: removes more where little detail is lost, better with sky or plain backgrounds.&#10;Fast: merges neighbouring SHARP splats on the GPU, usually in a few seconds. Experimental; uses Uniform when a file is not straight from SHARP or the computer has no NVIDIA or Apple silicon GPU."
+              title="Adaptive (the default): the smoothest to move around in. The slowest: reducing to 700,000 splats takes about 18 s on an M4.&#10;Uniform: looks the same as Adaptive and takes about 10 s, but the splat can stutter and flicker when you move.&#10;Fast: the quickest by far, under a second, so good for browsing many photos. Up close it shows a grid pattern, and distant detail is softer. Needs an NVIDIA or Apple silicon GPU and a file straight from SHARP; otherwise Uniform runs instead."
             >
-              <option value="uniform">Uniform</option>
-              <option value="adaptive">Adaptive</option>
-              <option value="fast">Fast (GPU, experimental)</option>
+              <option value="uniform">Uniform - quicker, can flicker</option>
+              <option value="adaptive" selected>Adaptive - smoothest</option>
+              <option value="fast">Fast - quickest, for browsing</option>
             </select>
             <label class="splat-limit-check">
               <input type="checkbox" id="exportSpzCheck" checked />

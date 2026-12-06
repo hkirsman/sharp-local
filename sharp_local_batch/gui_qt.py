@@ -40,6 +40,7 @@ from sharp_local_batch.gui_settings import (
 )
 from sharp_local_batch.core import (
     DECIMATION_METHODS,
+    DEFAULT_DECIMATION_METHOD,
     DEFAULT_SPZ_VERSION,
     PHOTOS_LIBRARY_MIRROR_HELP,
     SPZ_VERSIONS,
@@ -51,7 +52,27 @@ from sharp_local_batch.core import (
     sidecar_ply_path,
     update_ply_sidecar,
 )
+from sharp_local_batch.gui_text import (
+    METHOD_LABELS,
+    METHOD_TOOLTIP,
+    SPZ_ONLY_LABEL,
+    SPZ_ONLY_TOOLTIP,
+)
 from sharp_local_batch.network import server_status
+
+# Left margin for the options that belong to the checkbox above them (#64):
+# about a checkbox indicator and its gap, so they line up with its label.
+_SUB_INDENT = 24
+# Extra space between groups of options.
+_GROUP_GAP = 6
+
+
+def _sub_row(parent: QVBoxLayout) -> QHBoxLayout:
+    """An indented row in ``parent`` for the options under a checkbox."""
+    row = QHBoxLayout()
+    row.setContentsMargins(_SUB_INDENT, 0, 0, 0)
+    parent.addLayout(row)
+    return row
 
 
 class _Bridge(QObject):
@@ -76,7 +97,7 @@ class SharpBatchQtWindow(QMainWindow):
         self._opts_lock = threading.Lock()
         self._snap_lim = False
         self._snap_max: int | None = None
-        self._snap_method = "uniform"
+        self._snap_method = DEFAULT_DECIMATION_METHOD
         self._snap_skip = True
         self._snap_spz = True
         self._snap_spz_only = False
@@ -163,11 +184,9 @@ class SharpBatchQtWindow(QMainWindow):
             _photos_hint.setStyleSheet("color: #666; margin-left: 22px;")
             layout.addWidget(_photos_hint)
 
-        row1b = QHBoxLayout()
         self._mirror_chk = QCheckBox("Mirror PLY output (same subfolders under target)")
         self._mirror_chk.toggled.connect(self._sync_mirror_widgets)
-        row1b.addWidget(self._mirror_chk)
-        layout.addLayout(row1b)
+        layout.addWidget(self._mirror_chk)
         mirror_hint = QLabel(
             "Example: ~/Photos/source/folder1/example.jpg → "
             "target_mirror/Photos/source/folder1/example.ply "
@@ -175,65 +194,66 @@ class SharpBatchQtWindow(QMainWindow):
         )
         mirror_hint.setWordWrap(True)
         mirror_hint.setStyleSheet("color: #666;")
+        mirror_hint.setContentsMargins(_SUB_INDENT, 0, 0, 0)
         layout.addWidget(mirror_hint)
 
-        row1c = QHBoxLayout()
-        row1c.addWidget(QLabel("Target folder for mirror"))
+        mirror_target_row = _sub_row(layout)
+        mirror_target_row.addWidget(QLabel("Target folder"))
         self._output_mirror_edit = QLineEdit()
-        row1c.addWidget(self._output_mirror_edit, stretch=1)
+        mirror_target_row.addWidget(self._output_mirror_edit, stretch=1)
         self._mirror_browse_btn = QPushButton("Browse…")
         self._mirror_browse_btn.clicked.connect(self._browse_mirror)
-        row1c.addWidget(self._mirror_browse_btn)
-        layout.addLayout(row1c)
+        mirror_target_row.addWidget(self._mirror_browse_btn)
         self._sync_mirror_widgets(False)
 
-        row2 = QHBoxLayout()
+        # Which photos a run picks up. Off, up-to-date PLY files are skipped, also
+        # when Watch folder sees a file change; one switch, like --force-all.
+        layout.addSpacing(_GROUP_GAP)
+        photos_row = QHBoxLayout()
+        photos_row.setSpacing(16)
         self._recursive_chk = QCheckBox("Include subfolders")
         self._recursive_chk.setChecked(True)
-        row2.addWidget(self._recursive_chk)
+        photos_row.addWidget(self._recursive_chk)
         self._force_all_chk = QCheckBox("Reprocess all (ignore PLY freshness)")
-        self._force_all_chk.toggled.connect(self._sync_force_skip_widgets)
-        row2.addWidget(self._force_all_chk)
-        layout.addLayout(row2)
+        self._force_all_chk.setToolTip(
+            "Make every photo again, even when its PLY or .spz is up to date. "
+            "Off: only new and changed photos are processed."
+        )
+        photos_row.addWidget(self._force_all_chk)
+        photos_row.addStretch()
+        layout.addLayout(photos_row)
 
-        row3 = QHBoxLayout()
+        layout.addSpacing(_GROUP_GAP)
         self._limit_chk = QCheckBox("Limit splat count")
         self._limit_chk.setToolTip(
             "After SHARP, reduce the splat count with the chosen Method: "
             "PlayCanvas splat-transform for Uniform and Adaptive, a GPU merge "
             "for Fast.\nhttps://github.com/playcanvas/splat-transform"
         )
-        row3.addWidget(self._limit_chk)
-        row3.addWidget(QLabel("Max splats"))
+        layout.addWidget(self._limit_chk)
+        limit_row = _sub_row(layout)
+        self._max_label = QLabel("Max splats")
+        limit_row.addWidget(self._max_label)
         self._max_edit = QLineEdit("500000")
         self._max_edit.setMinimumWidth(120)
         self._max_edit.setFixedWidth(132)
-        row3.addWidget(self._max_edit)
-        row3.addWidget(QLabel("Method"))
+        limit_row.addWidget(self._max_edit)
+        limit_row.addSpacing(12)
+        self._method_label = QLabel("Method")
+        limit_row.addWidget(self._method_label)
         self._method_combo = QComboBox()
-        self._method_combo.addItems(["Uniform", "Adaptive", "Fast (GPU, experimental)"])
-        self._method_combo.setToolTip(
-            "Uniform: removes splats at the same rate everywhere. Uses less memory; "
-            "suits single objects and even textures.\n"
-            "Adaptive: removes more where little detail is lost. Better on scenes "
-            "that mix detail with large smooth areas, such as sky.\n"
-            "Fast: merges neighbouring SHARP splats on the GPU (usually a few "
-            "seconds). Experimental; uses Uniform when a file is not straight "
-            "from SHARP or the computer has no NVIDIA or Apple silicon GPU."
-        )
-        row3.addWidget(self._method_combo)
-        self._skip_chk = QCheckBox("Skip up-to-date PLY")
-        self._skip_chk.setChecked(True)
-        row3.addWidget(self._skip_chk)
-        row3.addStretch()
-        layout.addLayout(row3)
+        self._method_combo.addItems(list(METHOD_LABELS))
+        self._method_combo.setToolTip(METHOD_TOOLTIP)
+        limit_row.addWidget(self._method_combo)
+        limit_row.addStretch()
 
-        row3b = QHBoxLayout()
+        layout.addSpacing(_GROUP_GAP)
         self._spz_chk = QCheckBox("Export SPZ")
         self._spz_chk.setChecked(True)
-        row3b.addWidget(self._spz_chk)
+        layout.addWidget(self._spz_chk)
+        spz_row = _sub_row(layout)
         self._spz_version_label = QLabel("Version")
-        row3b.addWidget(self._spz_version_label)
+        spz_row.addWidget(self._spz_version_label)
         self._spz_version_combo = QComboBox()
         self._spz_version_combo.addItems([str(v) for v in SPZ_VERSIONS])
         self._spz_version_combo.setCurrentIndex(SPZ_VERSIONS.index(DEFAULT_SPZ_VERSION))
@@ -244,15 +264,8 @@ class SharpBatchQtWindow(QMainWindow):
             "A .spz in the other version is written again; when its PLY was "
             "removed, it is rewritten from the .spz itself, with no new render."
         )
-        row3b.addWidget(self._spz_version_combo)
-        self._spz_only_chk = QCheckBox("SPZ from existing PLY only (no new render)")
-        self._spz_only_chk.setToolTip(
-            "When a PLY already exists: no SHARP - optional Limit splat count runs "
-            "splat-transform on that PLY, then .spz is written. "
-            "When no PLY yet: runs full SHARP pipeline once, then .spz. "
-            "https://github.com/playcanvas/splat-transform"
-        )
-        row3b.addWidget(self._spz_only_chk)
+        spz_row.addWidget(self._spz_version_combo)
+        spz_row.addSpacing(12)
         self._remove_ply_chk = QCheckBox("Remove PLY after successful SPZ")
         self._remove_ply_chk.setChecked(True)
         self._remove_ply_chk.setToolTip(
@@ -260,14 +273,18 @@ class SharpBatchQtWindow(QMainWindow):
             "The web preview tool is unchanged; batch only. "
             "Without a PLY, the next batch run will run SHARP again for that image."
         )
-        row3b.addWidget(self._remove_ply_chk)
-        row3b.addStretch()
-        layout.addLayout(row3b)
+        spz_row.addWidget(self._remove_ply_chk)
+        spz_row.addStretch()
+
+        # A mode rather than an SPZ option: ticking it turns Export SPZ on and locks it.
+        layout.addSpacing(_GROUP_GAP)
+        self._spz_only_chk = QCheckBox(SPZ_ONLY_LABEL)
+        self._spz_only_chk.setToolTip(SPZ_ONLY_TOOLTIP)
+        layout.addWidget(self._spz_only_chk)
         self._limit_chk.toggled.connect(self._sync_limit_widgets)
         self._spz_chk.toggled.connect(self._sync_remove_ply_widgets)
         self._spz_only_chk.toggled.connect(self._on_spz_only_toggled)
         self._sync_limit_widgets()
-        self._sync_force_skip_widgets(False)
         self._on_spz_only_toggled(self._spz_only_chk.isChecked())
         self._sync_remove_ply_widgets()
 
@@ -275,9 +292,11 @@ class SharpBatchQtWindow(QMainWindow):
         self._scan_btn = QPushButton("Start batch")
         self._scan_btn.clicked.connect(self._on_scan)
         row4.addWidget(self._scan_btn)
-        stop_btn = QPushButton("Stop")
-        stop_btn.clicked.connect(self._on_stop)
-        row4.addWidget(stop_btn)
+        self._stop_btn = QPushButton("Stop")
+        self._stop_btn.setToolTip("Clear the photos still waiting. The one in progress finishes.")
+        self._stop_btn.clicked.connect(self._on_stop)
+        self._stop_btn.setEnabled(False)
+        row4.addWidget(self._stop_btn)
         reset_btn = QPushButton("Reset settings")
         reset_btn.setToolTip("Restore defaults and clear saved preferences for next launch.")
         reset_btn.clicked.connect(self._on_reset_settings)
@@ -315,20 +334,26 @@ class SharpBatchQtWindow(QMainWindow):
         # next start: the greyed-out switch keeps showing how the running server is bound.
         self._lan_after_stop: bool | None = None
 
-        layout.addWidget(QLabel("Batch progress"))
+        # The batch's state sits on the heading's line, empty until a batch runs.
+        progress_head = QHBoxLayout()
+        progress_head.addWidget(QLabel("Batch progress"))
+        progress_head.addStretch()
+        self._progress_label = QLabel("")
+        self._progress_label.setStyleSheet("color: #666;")
+        progress_head.addWidget(self._progress_label)
+        layout.addLayout(progress_head)
         self._progress = QProgressBar()
         self._progress.setRange(0, 100)
         self._progress.setValue(0)
         layout.addWidget(self._progress)
-        self._progress_label = QLabel("—")
-        layout.addWidget(self._progress_label)
 
         log_box = QGroupBox("Log")
         log_layout = QVBoxLayout(log_box)
         log_layout.setContentsMargins(8, 10, 8, 12)
         self._log = QTextEdit()
         self._log.setReadOnly(True)
-        self._log.setMinimumHeight(200)
+        # Grows with the window; small enough that the window fits a 13" laptop.
+        self._log.setMinimumHeight(120)
         self._log.setStyleSheet(
             "QTextEdit {"
             "  border: 1px solid #a8a8a8;"
@@ -365,6 +390,11 @@ class SharpBatchQtWindow(QMainWindow):
         self._model_timer.timeout.connect(self._poll_model_status)
         self._model_timer.start()
         self._poll_model_status()
+        # The worker thread empties the queue, so poll rather than signal.
+        self._stop_timer = QTimer(self)
+        self._stop_timer.setInterval(300)
+        self._stop_timer.timeout.connect(self._sync_stop_btn)
+        self._stop_timer.start()
 
     def _collect_persisted_settings(self) -> dict[str, object]:
         use_pl = (
@@ -379,7 +409,6 @@ class SharpBatchQtWindow(QMainWindow):
             "limit_splats": self._limit_chk.isChecked(),
             "max_splats": self._max_edit.text().strip() or "500000",
             "decimation_method": self._decimation_method(),
-            "skip_up_to_date": self._skip_chk.isChecked(),
             "export_spz": self._spz_chk.isChecked(),
             "spz_version": self._spz_version(),
             "spz_only": self._spz_only_chk.isChecked(),
@@ -408,9 +437,10 @@ class SharpBatchQtWindow(QMainWindow):
         self._force_all_chk.setChecked(bool(d.get("force_all", False)))
         self._limit_chk.setChecked(bool(d.get("limit_splats", False)))
         self._max_edit.setText(str(d.get("max_splats", "500000")))
-        method = str(d.get("decimation_method", "uniform"))
-        self._method_combo.setCurrentIndex(DECIMATION_METHODS.index(method) if method in DECIMATION_METHODS else 0)
-        self._skip_chk.setChecked(bool(d.get("skip_up_to_date", True)))
+        method = str(d.get("decimation_method", DEFAULT_DECIMATION_METHOD))
+        if method not in DECIMATION_METHODS:
+            method = DEFAULT_DECIMATION_METHOD
+        self._method_combo.setCurrentIndex(DECIMATION_METHODS.index(method))
         self._spz_chk.setChecked(bool(d.get("export_spz", True)))
         version = d.get("spz_version", DEFAULT_SPZ_VERSION)
         self._spz_version_combo.setCurrentIndex(
@@ -434,7 +464,6 @@ class SharpBatchQtWindow(QMainWindow):
             self._folder_edit.setText(str(d.get("folder", "")))
             self._mirror_chk.setChecked(bool(d.get("mirror", False)))
 
-        self._sync_force_skip_widgets(False)
         self._sync_limit_widgets()
         self._on_spz_only_toggled(self._spz_only_chk.isChecked())
         self._sync_remove_ply_widgets()
@@ -464,8 +493,8 @@ class SharpBatchQtWindow(QMainWindow):
 
     def _sync_limit_widgets(self) -> None:
         on = self._limit_chk.isChecked()
-        self._max_edit.setEnabled(on)
-        self._method_combo.setEnabled(on)
+        for w in (self._max_label, self._max_edit, self._method_label, self._method_combo):
+            w.setEnabled(on)
 
     def _decimation_method(self) -> str:
         return DECIMATION_METHODS[self._method_combo.currentIndex()]
@@ -493,13 +522,6 @@ class SharpBatchQtWindow(QMainWindow):
         else:
             self._remove_ply_chk.setChecked(False)
             self._remove_ply_chk.setEnabled(False)
-
-    @Slot(bool)
-    def _sync_force_skip_widgets(self, _checked: bool) -> None:
-        on = self._force_all_chk.isChecked()
-        if on:
-            self._skip_chk.setChecked(False)
-        self._skip_chk.setEnabled(not on)
 
     def _sync_mirror_widgets(self, _checked: bool) -> None:
         on = self._mirror_chk.isChecked()
@@ -546,7 +568,7 @@ class SharpBatchQtWindow(QMainWindow):
         mx = self._parse_max_splats() if lim else None
         if lim and mx is None:
             mx = 500_000
-        skip = self._skip_chk.isChecked() and not self._force_all_chk.isChecked()
+        skip = not self._force_all_chk.isChecked()
         mirror = self._mirror_chk.isChecked()
         m_out: Path | None = None
         i_root: Path | None = None
@@ -622,11 +644,22 @@ class SharpBatchQtWindow(QMainWindow):
 
         return PREDICT_LOCK.locked()
 
+    def _sync_stop_btn(self) -> None:
+        """Stop clears the queue, so it is on only while photos wait in it."""
+        waiting = not self._job_q.empty() or (
+            self._batch_total > 0 and self._batch_done < self._batch_total
+        )
+        if self._stop_btn.isEnabled() != waiting:
+            self._stop_btn.setEnabled(waiting)
+
     def _sync_model_gated_widgets(self) -> None:
         ready = self._model_state == "ready"
         downloading = self._model_state == "downloading" or self._model_busy_download
         busy = self._jobs_busy()
         self._scan_btn.setEnabled(ready)
+        # The next step stands out: Download until the model is there, then Start batch.
+        self._model_download_btn.setDefault(not ready)
+        self._scan_btn.setDefault(ready)
         # Allow unchecking watch even when not ready; only block enabling.
         if not ready and self._watch_chk.isChecked():
             self._watch_chk.blockSignals(True)
@@ -873,6 +906,7 @@ class SharpBatchQtWindow(QMainWindow):
         self._log_line(f"--- Batch started: {len(jobs)} job(s) ---")
         for p in jobs:
             self._job_q.put(p)
+        self._sync_stop_btn()
 
     @Slot()
     def _on_stop(self) -> None:
@@ -887,6 +921,7 @@ class SharpBatchQtWindow(QMainWindow):
         self._progress.setMaximum(100)
         self._progress_label.setText("Stopped")
         self._log_line("--- Stop: queue cleared ---")
+        self._sync_stop_btn()
 
     def _stop_http_server(self, *, update_ui: bool = True) -> None:
         from app import set_gui_log_sink

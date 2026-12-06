@@ -331,6 +331,10 @@ def decimate_ply_splat_transform(
 
 DECIMATION_METHODS = ("uniform", "adaptive", "fast")
 
+# Adaptive looks the same as Uniform at the same count and draws more smoothly
+# (steadier in a headset, #63); it costs ~8 s more per photo at 700k on an M4.
+DEFAULT_DECIMATION_METHOD = "adaptive"
+
 
 @dataclass(frozen=True)
 class DecimateResult:
@@ -350,12 +354,12 @@ class DecimateResult:
 
 
 def decimate_ply(
-    ply_path: Path, target_count: int, method: str = "uniform"
+    ply_path: Path, target_count: int, method: str = DEFAULT_DECIMATION_METHOD
 ) -> DecimateResult:
     """Decimate PLY in place with ``method`` (one of :data:`DECIMATION_METHODS`).
 
-    ``fast`` merges SHARP's splat grid on the GPU (experimental); when the file
-    is not laid out as that grid or the merge fails, uniform runs instead.
+    ``fast`` merges SHARP's splat grid on the GPU; when the file is not laid out
+    as that grid or the merge fails, uniform runs instead.
     """
     if method == "fast":
         from sharp_local_batch.gpu_decimate import decimate_sharp_ply
@@ -764,7 +768,7 @@ def process_image_to_sidecar_ply(
     *,
     limit_splats: bool = False,
     max_splats: Optional[int] = None,
-    decimation_method: str = "uniform",
+    decimation_method: str = DEFAULT_DECIMATION_METHOD,
     ply_output_path: Optional[Path] = None,
     export_spz: bool = True,
     remove_ply_after_spz: bool = True,
@@ -930,7 +934,7 @@ def update_ply_sidecar(
     skip_up_to_date: bool,
     limit_splats: bool = False,
     max_splats: Optional[int] = None,
-    decimation_method: str = "uniform",
+    decimation_method: str = DEFAULT_DECIMATION_METHOD,
     ply_output_path: Optional[Path] = None,
     export_spz: bool = True,
     spz_only: bool = False,
@@ -985,7 +989,7 @@ def _update_ply_sidecar_inner(
     skip_up_to_date: bool,
     limit_splats: bool = False,
     max_splats: Optional[int] = None,
-    decimation_method: str = "uniform",
+    decimation_method: str = DEFAULT_DECIMATION_METHOD,
     ply_output_path: Optional[Path] = None,
     export_spz: bool = True,
     spz_only: bool = False,

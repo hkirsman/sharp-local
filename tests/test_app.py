@@ -186,12 +186,12 @@ def test_parse_export_spz_form(client, value: str | None, expected: bool) -> Non
 @pytest.mark.parametrize(
     ("value", "expected"),
     [
-        (None, ("uniform", None)),
-        ("", ("uniform", None)),
+        (None, ("adaptive", None)),
+        ("", ("adaptive", None)),
         ("uniform", ("uniform", None)),
         (" Adaptive ", ("adaptive", None)),
         ("FAST", ("fast", None)),
-        ("adapative", ("uniform", "decimate must be uniform, adaptive or fast")),
+        ("adapative", ("adaptive", "decimate must be uniform, adaptive or fast")),
     ],
 )
 def test_parse_decimation_method_form(client, value: str | None, expected: tuple) -> None:
@@ -200,7 +200,9 @@ def test_parse_decimation_method_form(client, value: str | None, expected: tuple
         assert web_app._parse_decimation_method_form() == expected
 
 
-@pytest.mark.parametrize(("default", "expected"), [("fast", "fast"), ("best", "uniform")])
+@pytest.mark.parametrize(
+    ("default", "expected"), [("fast", "fast"), ("uniform", "uniform"), ("best", "adaptive")]
+)
 def test_parse_decimation_method_falls_back_to_batch_window_default(
     client, monkeypatch: pytest.MonkeyPatch, default: str, expected: str
 ) -> None:
@@ -209,9 +211,9 @@ def test_parse_decimation_method_falls_back_to_batch_window_default(
         assert web_app._parse_decimation_method_form() == (expected, None)
     # A client that sends the field explicitly overrides the default.
     with web_app.app.test_request_context(
-        "/transform", method="POST", data={"decimate": "adaptive"}
+        "/transform", method="POST", data={"decimate": "fast"}
     ):
-        assert web_app._parse_decimation_method_form() == ("adaptive", None)
+        assert web_app._parse_decimation_method_form() == ("fast", None)
 
 
 # --- health -----------------------------------------------------------------
@@ -356,7 +358,8 @@ def test_transform_applies_splat_limit(
         content_type="multipart/form-data",
     )
     assert resp.status_code == 200
-    assert [(target, adaptive) for _, target, adaptive in calls] == [(10, False)]
+    # No decimate sent and no batch window default: Adaptive (#63).
+    assert [(target, adaptive) for _, target, adaptive in calls] == [(10, True)]
     out = tmp_path / "out.ply"
     out.write_bytes(resp.get_data())
     assert count_ply_vertices(out) == 10
