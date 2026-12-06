@@ -131,6 +131,14 @@ def _predict_image(predictor: Any, image: np.ndarray, f_px: float, device: Any) 
 def save_ply(gaussians: Any, f_px: float, image_shape: tuple[int, int], path: Path) -> Any:
     """``sharp.utils.gaussians.save_ply``, writing the same bytes faster."""
     import torch
+
+    # ml-sharp decorates its save_ply with @torch.no_grad() too.
+    with torch.no_grad():
+        return _save_ply(gaussians, f_px, image_shape, path)
+
+
+def _save_ply(gaussians: Any, f_px: float, image_shape: tuple[int, int], path: Path) -> Any:
+    import torch
     from plyfile import PlyData, PlyElement
     from sharp.utils import color_space as cs_utils
     from sharp.utils.gaussians import convert_rgb_to_spherical_harmonics

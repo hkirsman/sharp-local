@@ -51,6 +51,17 @@ def test_save_ply_writes_the_same_bytes(sharp_modules: tuple[Any, Any], tmp_path
     assert filecmp.cmp(tmp_path / "ml_sharp.ply", tmp_path / "fast.ply", shallow=False)
 
 
+def test_save_ply_takes_tensors_that_track_gradients(
+    sharp_modules: tuple[Any, Any], tmp_path: Path
+) -> None:
+    torch, G = sharp_modules
+    g = _gaussians(torch, G, 500)
+    g = G.Gaussians3D(*[t.clone().requires_grad_(True) for t in g])
+    G.save_ply(g, 1200.0, (300, 400), tmp_path / "ml_sharp.ply")
+    sharp_post.save_ply(g, 1200.0, (300, 400), tmp_path / "fast.ply")
+    assert filecmp.cmp(tmp_path / "ml_sharp.ply", tmp_path / "fast.ply", shallow=False)
+
+
 def test_unprojection_matches_ml_sharp(sharp_modules: tuple[Any, Any]) -> None:
     torch, G = sharp_modules
     g = _gaussians(torch, G, 5000)
