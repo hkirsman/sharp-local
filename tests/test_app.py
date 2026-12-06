@@ -200,7 +200,9 @@ def test_parse_decimation_method_form(client, value: str | None, expected: tuple
         assert web_app._parse_decimation_method_form() == expected
 
 
-@pytest.mark.parametrize(("default", "expected"), [("fast", "fast"), ("best", "uniform")])
+@pytest.mark.parametrize(
+    ("default", "expected"), [("fast", "fast"), ("adaptive", "adaptive"), ("best", "uniform")]
+)
 def test_parse_decimation_method_falls_back_to_batch_window_default(
     client, monkeypatch: pytest.MonkeyPatch, default: str, expected: str
 ) -> None:
@@ -209,9 +211,9 @@ def test_parse_decimation_method_falls_back_to_batch_window_default(
         assert web_app._parse_decimation_method_form() == (expected, None)
     # A client that sends the field explicitly overrides the default.
     with web_app.app.test_request_context(
-        "/transform", method="POST", data={"decimate": "adaptive"}
+        "/transform", method="POST", data={"decimate": "fast"}
     ):
-        assert web_app._parse_decimation_method_form() == ("adaptive", None)
+        assert web_app._parse_decimation_method_form() == ("fast", None)
 
 
 # --- health -----------------------------------------------------------------

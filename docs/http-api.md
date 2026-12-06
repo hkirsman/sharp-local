@@ -109,12 +109,13 @@ Synchronous: hold the connection until the splat file is ready.
   Any other value is a 400.
 - `limit_splats` (optional) - `1` to reduce the splat count to `max_splats`
   (required with it, 1 to 10,000,000) with splat-transform.
-- `decimate` (optional) - `uniform` (the default) removes splats at the same
-  rate everywhere; `adaptive` removes more where little detail is lost, which
-  suits scenes that mix detail with large smooth areas such as sky; `fast`
-  (experimental) merges neighbouring SHARP splats on the GPU (usually a few
-  seconds), and uses `uniform` when that does not apply or the server has no
-  CUDA or Apple MPS GPU.
+- `decimate` (optional) - `uniform` (the default) takes about 10 s to reach
+  700,000 splats on an M4 and leaves the least for the viewer to draw;
+  `adaptive` takes about 18 s and keeps more large splats, so it leaves fewer
+  small holes but gives the viewer more to draw; `fast` is the quickest by far
+  (about a second), with a grid pattern up close and softer distant detail. It
+  merges neighbouring SHARP splats on the GPU and uses `uniform` when that does
+  not apply or the server has no CUDA or Apple MPS GPU.
   Any other value is a 400.
 
 When `limit_splats` is omitted, the batch app's **Limit splat count**,

@@ -19,7 +19,7 @@ from sharp_local_batch.gui_settings import (
     save_batch_gui_settings,
 )
 from sharp_local_batch.core import (
-    DECIMATION_METHODS,
+    DEFAULT_DECIMATION_METHOD,
     DEFAULT_SPZ_VERSION,
     PHOTOS_LIBRARY_MIRROR_HELP,
     SPZ_VERSIONS,
@@ -31,10 +31,19 @@ from sharp_local_batch.core import (
     sidecar_ply_path,
     update_ply_sidecar,
 )
+from sharp_local_batch.gui_text import (
+    METHOD_LABELS,
+    SPZ_ONLY_LABEL,
+    method_for_label,
+    method_label,
+)
 from sharp_local_batch.network import server_status
 
 
-METHOD_LABELS = ("Uniform", "Adaptive", "Fast (GPU, experimental)")
+# Options under a checkbox: about a checkbox indicator and its gap (#64).
+_SUB_INDENT = 22
+# Extra space between groups of options.
+_GROUP_GAP = 4
 
 
 class SharpBatchGui:
@@ -50,8 +59,7 @@ class SharpBatchGui:
         self._force_all_var = tk.BooleanVar(value=False)
         self._limit_var = tk.BooleanVar(value=False)
         self._max_splats_var = tk.StringVar(value="500000")
-        self._method_var = tk.StringVar(value="Uniform")
-        self._skip_up_to_date_var = tk.BooleanVar(value=True)
+        self._method_var = tk.StringVar(value=method_label(DEFAULT_DECIMATION_METHOD))
         self._spz_var = tk.BooleanVar(value=True)
         self._spz_version_var = tk.StringVar(value=str(DEFAULT_SPZ_VERSION))
         self._spz_only_var = tk.BooleanVar(value=False)
@@ -70,7 +78,7 @@ class SharpBatchGui:
         self._opts_lock = threading.Lock()
         self._snap_lim = False
         self._snap_max: int | None = None
-        self._snap_method = "uniform"
+        self._snap_method = DEFAULT_DECIMATION_METHOD
         self._snap_skip = True
         self._snap_spz = True
         self._snap_spz_only = False
@@ -100,6 +108,7 @@ class SharpBatchGui:
 
         self._apply_persisted_settings(load_batch_gui_settings())
         self._poll_model_status()
+        self._poll_stop_btn()
 
     def _collect_persisted_settings(self) -> dict[str, object]:
         return {
@@ -109,7 +118,6 @@ class SharpBatchGui:
             "limit_splats": self._limit_var.get(),
             "max_splats": self._max_splats_var.get().strip() or "500000",
             "decimation_method": self._decimation_method(),
-            "skip_up_to_date": self._skip_up_to_date_var.get(),
             "export_spz": self._spz_var.get(),
             "spz_version": self._spz_version(),
             "spz_only": self._spz_only_var.get(),
@@ -138,9 +146,8 @@ class SharpBatchGui:
         self._force_all_var.set(bool(d.get("force_all", False)))
         self._limit_var.set(bool(d.get("limit_splats", False)))
         self._max_splats_var.set(str(d.get("max_splats", "500000")))
-        method = str(d.get("decimation_method", "uniform"))
-        self._method_var.set(METHOD_LABELS[DECIMATION_METHODS.index(method)] if method in DECIMATION_METHODS else METHOD_LABELS[0])
-        self._skip_up_to_date_var.set(bool(d.get("skip_up_to_date", True)))
+        method = str(d.get("decimation_method", DEFAULT_DECIMATION_METHOD))
+        self._method_var.set(method_label(method))
         self._spz_var.set(bool(d.get("export_spz", True)))
         version = d.get("spz_version", DEFAULT_SPZ_VERSION)
         self._spz_version_var.set(str(version if version in SPZ_VERSIONS else DEFAULT_SPZ_VERSION))
@@ -163,7 +170,6 @@ class SharpBatchGui:
             self._folder_var.set(str(d.get("folder", "")))
             self._mirror_var.set(bool(d.get("mirror", False)))
 
-        self._sync_force_skip_widgets()
         self._sync_limit_widgets()
         self._on_spz_only_toggle()
         self._sync_remove_ply_widgets()
@@ -247,14 +253,16 @@ class SharpBatchGui:
                 foreground="#666",
             ).pack(anchor=tk.W, padx=(22, 0), pady=(0, 2))
 
-        row1b = ttk.Frame(root_f)
-        row1b.pack(fill=tk.X, **pad)
+        # Options under a checkbox are indented to line up with its label (#64).
+        sub_pad = {"padx": (pad["padx"] + _SUB_INDENT, pad["padx"]), "pady": pad["pady"]}
+        group_pad = {"padx": pad["padx"], "pady": (pad["pady"] + _GROUP_GAP, pad["pady"])}
+
         self._mirror_cb = ttk.Checkbutton(
-            row1b,
+            root_f,
             text="Mirror PLY output (same subfolders under target)",
             variable=self._mirror_var,
         )
-        self._mirror_cb.pack(anchor=tk.W)
+        self._mirror_cb.pack(anchor=tk.W, **pad)
         ttk.Label(
             root_f,
             text=(
@@ -264,94 +272,93 @@ class SharpBatchGui:
             ),
             wraplength=520,
             foreground="#666",
-        ).pack(anchor=tk.W, padx=10, pady=(0, 2))
+        ).pack(anchor=tk.W, padx=sub_pad["padx"], pady=(0, 2))
 
-        row1c = ttk.Frame(root_f)
-        row1c.pack(fill=tk.X, **pad)
-        ttk.Label(row1c, text="Target folder for mirror").pack(side=tk.LEFT)
+        mirror_target = ttk.Frame(root_f)
+        mirror_target.pack(fill=tk.X, **sub_pad)
+        self._mirror_target_label = ttk.Label(mirror_target, text="Target folder")
+        self._mirror_target_label.pack(side=tk.LEFT)
         self._output_mirror_entry = ttk.Entry(
-            row1c, textvariable=self._output_mirror_var, width=40
+            mirror_target, textvariable=self._output_mirror_var, width=40
         )
         self._output_mirror_entry.pack(
             side=tk.LEFT, fill=tk.X, expand=True, padx=(8, 4)
         )
         self._mirror_browse_btn = ttk.Button(
-            row1c, text="Browse…", command=self._browse_mirror
+            mirror_target, text="Browse…", command=self._browse_mirror
         )
         self._mirror_browse_btn.pack(side=tk.LEFT)
         self._mirror_var.trace_add("write", lambda *_: self._sync_mirror_widgets())
         self._sync_mirror_widgets()
 
-        row2 = ttk.Frame(root_f)
-        row2.pack(fill=tk.X, **pad)
-        ttk.Checkbutton(row2, text="Include subfolders", variable=self._recursive_var).pack(
-            side=tk.LEFT
-        )
+        # Which photos a run picks up. Off, up-to-date PLY files are skipped, also
+        # when Watch folder sees a file change; one switch, like --force-all.
+        photos_row = ttk.Frame(root_f)
+        photos_row.pack(fill=tk.X, **group_pad)
         ttk.Checkbutton(
-            row2,
+            photos_row, text="Include subfolders", variable=self._recursive_var
+        ).pack(side=tk.LEFT)
+        ttk.Checkbutton(
+            photos_row,
             text="Reprocess all (ignore PLY freshness)",
             variable=self._force_all_var,
-            command=self._sync_force_skip_widgets,
         ).pack(side=tk.LEFT, padx=(16, 0))
 
-        row3 = ttk.Frame(root_f)
-        row3.pack(fill=tk.X, **pad)
         self._limit_cb = ttk.Checkbutton(
-            row3, text="Limit splat count", variable=self._limit_var
+            root_f, text="Limit splat count", variable=self._limit_var
         )
-        self._limit_cb.pack(side=tk.LEFT)
-        ttk.Label(row3, text="Max splats").pack(side=tk.LEFT, padx=(8, 4))
-        self._max_entry = ttk.Entry(row3, textvariable=self._max_splats_var, width=14)
-        self._max_entry.pack(side=tk.LEFT, padx=(0, 8))
-        ttk.Label(row3, text="Method").pack(side=tk.LEFT, padx=(0, 4))
+        self._limit_cb.pack(anchor=tk.W, **group_pad)
+        limit_row = ttk.Frame(root_f)
+        limit_row.pack(fill=tk.X, **sub_pad)
+        self._max_label = ttk.Label(limit_row, text="Max splats")
+        self._max_label.pack(side=tk.LEFT, padx=(0, 4))
+        self._max_entry = ttk.Entry(limit_row, textvariable=self._max_splats_var, width=14)
+        self._max_entry.pack(side=tk.LEFT, padx=(0, 16))
+        self._method_label = ttk.Label(limit_row, text="Method")
+        self._method_label.pack(side=tk.LEFT, padx=(0, 4))
         self._method_combo = ttk.Combobox(
-            row3,
+            limit_row,
             textvariable=self._method_var,
             values=METHOD_LABELS,
             state="readonly",
-            width=24,
+            width=30,
         )
-        self._method_combo.pack(side=tk.LEFT, padx=(0, 8))
-        self._skip_cb = ttk.Checkbutton(
-            row3,
-            text="Skip up-to-date PLY",
-            variable=self._skip_up_to_date_var,
-        )
-        self._skip_cb.pack(side=tk.LEFT, padx=(8, 0))
+        self._method_combo.pack(side=tk.LEFT)
 
-        row3b = ttk.Frame(root_f)
-        row3b.pack(fill=tk.X, **pad)
-        self._spz_cb = ttk.Checkbutton(row3b, text="Export SPZ", variable=self._spz_var)
-        self._spz_cb.pack(side=tk.LEFT)
-        self._spz_version_label = ttk.Label(row3b, text="Version")
-        self._spz_version_label.pack(side=tk.LEFT, padx=(8, 4))
+        self._spz_cb = ttk.Checkbutton(root_f, text="Export SPZ", variable=self._spz_var)
+        self._spz_cb.pack(anchor=tk.W, **group_pad)
+        spz_row = ttk.Frame(root_f)
+        spz_row.pack(fill=tk.X, **sub_pad)
+        self._spz_version_label = ttk.Label(spz_row, text="Version")
+        self._spz_version_label.pack(side=tk.LEFT, padx=(0, 4))
         # 2 is for viewers that read only version 2, such as the Meta Spatial SDK.
         self._spz_version_combo = ttk.Combobox(
-            row3b,
+            spz_row,
             textvariable=self._spz_version_var,
             values=[str(v) for v in SPZ_VERSIONS],
             state="readonly",
             width=3,
         )
         self._spz_version_combo.pack(side=tk.LEFT)
-        self._spz_only_cb = ttk.Checkbutton(
-            row3b,
-            text="SPZ from existing PLY only (no new render)",
-            variable=self._spz_only_var,
-            command=self._on_spz_only_toggle,
-        )
-        self._spz_only_cb.pack(side=tk.LEFT, padx=(16, 0))
         self._remove_ply_cb = ttk.Checkbutton(
-            row3b,
+            spz_row,
             text="Remove PLY after successful SPZ",
             variable=self._remove_ply_after_spz_var,
         )
         self._remove_ply_cb.pack(side=tk.LEFT, padx=(16, 0))
 
+        # A mode rather than an SPZ option: ticking it turns Export SPZ on and locks it.
+        self._spz_only_cb = ttk.Checkbutton(
+            root_f,
+            text=SPZ_ONLY_LABEL,
+            variable=self._spz_only_var,
+            command=self._on_spz_only_toggle,
+        )
+        self._spz_only_cb.pack(anchor=tk.W, **group_pad)
+
         self._spz_var.trace_add("write", lambda *_: self._sync_remove_ply_widgets())
         self._limit_var.trace_add("write", lambda *_: self._sync_limit_widgets())
         self._sync_limit_widgets()
-        self._sync_force_skip_widgets()
         self._on_spz_only_toggle()
         self._sync_remove_ply_widgets()
 
@@ -359,7 +366,10 @@ class SharpBatchGui:
         row4.pack(fill=tk.X, **pad)
         self._scan_btn = ttk.Button(row4, text="Start batch", command=self._on_scan)
         self._scan_btn.pack(side=tk.LEFT)
-        ttk.Button(row4, text="Stop", command=self._on_stop).pack(side=tk.LEFT, padx=(8, 0))
+        self._stop_btn = ttk.Button(
+            row4, text="Stop", command=self._on_stop, state="disabled"
+        )
+        self._stop_btn.pack(side=tk.LEFT, padx=(8, 0))
         ttk.Button(row4, text="Reset settings", command=self._on_reset_settings).pack(
             side=tk.LEFT, padx=(8, 0)
         )
@@ -403,11 +413,14 @@ class SharpBatchGui:
 
         row5 = ttk.Frame(root_f)
         row5.pack(fill=tk.X, **pad)
-        ttk.Label(row5, text="Batch progress").pack(anchor=tk.W)
+        # The batch's state sits on the heading's line, empty until a batch runs.
+        progress_head = ttk.Frame(row5)
+        progress_head.pack(fill=tk.X)
+        ttk.Label(progress_head, text="Batch progress").pack(side=tk.LEFT)
+        self._progress_label = ttk.Label(progress_head, text="", foreground="#666")
+        self._progress_label.pack(side=tk.RIGHT)
         self._progress = ttk.Progressbar(row5, mode="determinate", maximum=100, value=0)
         self._progress.pack(fill=tk.X, pady=(4, 0))
-        self._progress_label = ttk.Label(row5, text="—")
-        self._progress_label.pack(anchor=tk.W, pady=(2, 0))
 
         hint = (
             "PLY next to each image when mirror output is off; with mirror on, PLY goes "
@@ -420,7 +433,8 @@ class SharpBatchGui:
 
         log_f = ttk.LabelFrame(root_f, text="Log", padding=6)
         log_f.pack(fill=tk.BOTH, expand=True, padx=10, pady=4)
-        self._log = tk.Text(log_f, height=14, wrap=tk.WORD, font=("Courier", 11))
+        # Grows with the window; few lines, so the window fits a 13" laptop.
+        self._log = tk.Text(log_f, height=8, wrap=tk.WORD, font=("Courier", 11))
         scroll = ttk.Scrollbar(log_f, command=self._log.yview)
         self._log.configure(yscrollcommand=scroll.set)
         self._log.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
@@ -439,12 +453,13 @@ class SharpBatchGui:
 
     def _sync_limit_widgets(self) -> None:
         on = self._limit_var.get()
+        self._max_label.state(["!disabled"] if on else ["disabled"])
         self._max_entry.configure(state=tk.NORMAL if on else "disabled")
+        self._method_label.state(["!disabled"] if on else ["disabled"])
         self._method_combo.configure(state="readonly" if on else "disabled")
 
     def _decimation_method(self) -> str:
-        label = self._method_var.get()
-        return DECIMATION_METHODS[METHOD_LABELS.index(label)] if label in METHOD_LABELS else "uniform"
+        return method_for_label(self._method_var.get())
 
     def _spz_version(self) -> int:
         value = self._spz_version_var.get()
@@ -469,16 +484,10 @@ class SharpBatchGui:
             self._remove_ply_after_spz_var.set(False)
             self._remove_ply_cb.state(["disabled"])
 
-    def _sync_force_skip_widgets(self) -> None:
-        if self._force_all_var.get():
-            self._skip_up_to_date_var.set(False)
-            self._skip_cb.state(["disabled"])
-        else:
-            self._skip_cb.state(["!disabled"])
-
     def _sync_mirror_widgets(self) -> None:
         on = self._mirror_var.get()
         state = tk.NORMAL if on else tk.DISABLED
+        self._mirror_target_label.state(["!disabled"] if on else ["disabled"])
         self._output_mirror_entry.configure(state=state)
         self._mirror_browse_btn.configure(state=state)
 
@@ -513,7 +522,7 @@ class SharpBatchGui:
         mx = self._parse_max_splats() if lim else None
         if lim and mx is None:
             mx = 500_000
-        skip = self._skip_up_to_date_var.get() and not self._force_all_var.get()
+        skip = not self._force_all_var.get()
         mirror = self._mirror_var.get()
         m_out: Path | None = None
         i_root: Path | None = None
@@ -590,11 +599,26 @@ class SharpBatchGui:
 
         return PREDICT_LOCK.locked()
 
+    def _sync_stop_btn(self) -> None:
+        """Stop clears the queue, so it is on only while photos wait in it."""
+        waiting = not self._job_q.empty()
+        self._stop_btn.configure(state="normal" if waiting else "disabled")
+
+    def _poll_stop_btn(self) -> None:
+        # The worker thread empties the queue, so poll rather than signal.
+        if self._quit_app.is_set():
+            return
+        self._sync_stop_btn()
+        self.root.after(300, self._poll_stop_btn)
+
     def _sync_model_gated_widgets(self) -> None:
         ready = self._model_state == "ready"
         downloading = self._model_state == "downloading" or self._model_busy_download
         busy = self._jobs_busy()
         self._scan_btn.configure(state="normal" if ready else "disabled")
+        # The next step stands out: Download until the model is there, then Start batch.
+        self._model_download_btn.configure(default="normal" if ready else "active")
+        self._scan_btn.configure(default="active" if ready else "normal")
         if not ready and self._watch_var.get():
             self._watch_var.set(False)
             self._stop_watch()
@@ -838,6 +862,7 @@ class SharpBatchGui:
 
         for p in jobs:
             self._job_q.put(p)
+        self._sync_stop_btn()
 
     def _on_stop(self) -> None:
         try:
@@ -851,6 +876,7 @@ class SharpBatchGui:
         self._progress.configure(value=0)
         self._progress_label.config(text="Stopped")
         self._log_line("--- Stop: queue cleared ---")
+        self._sync_stop_btn()
 
     def _stop_http_server(self, *, update_ui: bool = True) -> None:
         from app import set_gui_log_sink

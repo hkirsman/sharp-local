@@ -14,6 +14,21 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- The **Method** menu says what each method is for, the default first:
+  **Uniform - recommended**, **Adaptive - slower, fewer holes** and **Fast -
+  quickest, for browsing**. Fast is no longer marked experimental. The help no
+  longer says Uniform uses less memory: reducing to 700,000 splats, Adaptive
+  peaked lower (#63).
+- The batch window lists each option under the checkbox it belongs to, and
+  greys out the whole line when that checkbox is off. **SPZ from existing PLY
+  only** is now **Reuse existing PLY files, only convert them to SPZ**. The
+  batch's state shows next to **Batch progress**, and nothing while idle (#64).
+- **Skip up-to-date PLY** is gone from the batch window: **Reprocess all** alone
+  decides, like `--force-all` on the command line. Off, photos whose PLY or
+  `.spz` is up to date are skipped, also when **Watch folder** sees a file
+  change (#64).
+- **Stop** is greyed out unless photos are waiting, and the next step stands
+  out: **Download** while the model is missing, then **Start batch** (#64).
 - Each splat takes about 1.4 s less after the model has run (about 12% on an
   M4): the PLY is written in a fraction of the time and the splat shapes are
   worked out faster. The files are the same as before (#61).

@@ -1,4 +1,4 @@
-"""Fast decimation of SHARP splats on the GPU (experimental, #46).
+"""Fast decimation of SHARP splats on the GPU (#46).
 
 SHARP writes its Gaussians as [layers, rows, cols] of its internal grid
 (ml-sharp ``composer.py`` flattens ``[B, N, H, W]``), so neighbours are known

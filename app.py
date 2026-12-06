@@ -43,6 +43,7 @@ from sharp_local_batch.core import (
     ML_SHARP_SRC,
     count_ply_vertices,
     DECIMATION_METHODS,
+    DEFAULT_DECIMATION_METHOD,
     decimate_ply,
     ensure_sharp_imports,
     export_ply_to_spz,
@@ -247,9 +248,9 @@ def _parse_decimation_method_form() -> tuple[str, Optional[str]]:
     mode = (request.form.get("decimate") or "").strip().lower()
     if not mode:
         default = app.config.get("DEFAULT_DECIMATION_METHOD")
-        return (default if default in DECIMATION_METHODS else "uniform"), None
+        return (default if default in DECIMATION_METHODS else DEFAULT_DECIMATION_METHOD), None
     if mode not in DECIMATION_METHODS:
-        return "uniform", "decimate must be uniform, adaptive or fast"
+        return DEFAULT_DECIMATION_METHOD, "decimate must be uniform, adaptive or fast"
     return mode, None
 
 

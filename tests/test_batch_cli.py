@@ -85,6 +85,26 @@ def test_cli_spz_version_defaults_to_3(tmp_path: Path, monkeypatch: pytest.Monke
     assert [c["spz_version"] for c in calls] == [3]
 
 
+@pytest.mark.parametrize(
+    ("args", "expected"),
+    [((), "uniform"), (("--decimation-method", "adaptive"), "adaptive")],
+)
+def test_cli_decimation_method_defaults_to_uniform(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, args: tuple[str, ...], expected: str
+) -> None:
+    (tmp_path / "a.jpg").write_bytes(b"jpeg")
+    monkeypatch.setattr(cli, "_ensure_model_ready_for_cli", lambda: 0)
+    calls: list[dict[str, Any]] = []
+
+    def update(path: Path, **kwargs: Any) -> core.PlySidecarResult:
+        calls.append(kwargs)
+        return core.PlySidecarResult(ok=True, image_path=path, ply_path=path, message="ok")
+
+    monkeypatch.setattr(cli, "update_ply_sidecar", update)
+    assert _run_cli(monkeypatch, "--folder", str(tmp_path), "--limit-splats", *args) == 0
+    assert [c["decimation_method"] for c in calls] == [expected]
+
+
 def test_cli_refuses_an_unknown_spz_version(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

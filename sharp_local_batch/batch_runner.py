@@ -11,6 +11,7 @@ from watchdog.events import FileSystemEventHandler
 from watchdog.observers import Observer
 
 from sharp_local_batch.core import (
+    DEFAULT_DECIMATION_METHOD,
     DEFAULT_SPZ_VERSION,
     PlySidecarResult,
     effective_batch_scan_root,
@@ -223,7 +224,7 @@ def worker_loop(
     export_spz: bool = True,
     spz_only: bool = False,
     remove_ply_after_spz: bool = True,
-    decimation_method: str = "uniform",
+    decimation_method: str = DEFAULT_DECIMATION_METHOD,
     spz_version: int = DEFAULT_SPZ_VERSION,
 ) -> None:
     """Drain ``job_q`` until ``None`` sentinel or ``stop_event``."""

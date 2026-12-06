@@ -14,6 +14,7 @@ ensure_stderr_info_logging()
 from sharp_local_batch.batch_runner import scan_jobs
 from sharp_local_batch.core import (
     DECIMATION_METHODS,
+    DEFAULT_DECIMATION_METHOD,
     DEFAULT_SPZ_VERSION,
     PHOTOS_LIBRARY_MIRROR_HELP,
     SPZ_VERSIONS,
@@ -166,12 +167,12 @@ def _cli_main() -> int:
     p.add_argument(
         "--decimation-method",
         choices=DECIMATION_METHODS,
-        default="uniform",
+        default=DEFAULT_DECIMATION_METHOD,
         help=(
-            "With --limit-splats: uniform (same rate everywhere), adaptive (removes "
-            "more where little detail is lost), or fast (experimental multi-level "
-            "GPU merge of SHARP's splat grid; falls back to uniform when it does "
-            "not apply)"
+            "With --limit-splats: uniform (default; recommended), adaptive "
+            "(slower, fewer small holes, more to draw) or fast "
+            "(the quickest, for browsing; a grid shows up close; falls back to "
+            "uniform when the file is not straight from SHARP or there is no GPU)"
         ),
     )
     p.add_argument(
