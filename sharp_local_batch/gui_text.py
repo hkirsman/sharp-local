@@ -1,4 +1,9 @@
-"""Text the Qt and Tk batch windows share, so both say the same (#63)."""
+"""Text the batch windows share, so they say the same (#63).
+
+Both windows use the labels. Only the Qt window shows tooltips: the Tk
+fallback has none, so the tooltips here are the Qt window's (the web page
+carries its own copy of the method tooltip).
+"""
 
 from __future__ import annotations
 
@@ -28,7 +33,9 @@ METHOD_TOOLTIP = (
     "otherwise Uniform runs instead."
 )
 
-SPZ_ONLY_LABEL = "Only convert existing PLY files (no new splats)"
+# Photos without a PLY still go through SHARP once, so the label speaks only
+# of the PLY files that exist.
+SPZ_ONLY_LABEL = "Reuse existing PLY files, only convert them to SPZ"
 SPZ_ONLY_TOOLTIP = (
     "Turns on Export SPZ. When a PLY already exists, SHARP does not run: the "
     "optional Limit splat count reduces that PLY, then the .spz is written. "

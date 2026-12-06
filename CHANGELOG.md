@@ -21,7 +21,7 @@ All notable changes to this project will be documented in this file.
   peaked lower (#63).
 - The batch window lists each option under the checkbox it belongs to, and
   greys out the whole line when that checkbox is off. **SPZ from existing PLY
-  only** is now **Only convert existing PLY files (no new splats)**. The
+  only** is now **Reuse existing PLY files, only convert them to SPZ**. The
   batch's state shows next to **Batch progress**, and nothing while idle (#64).
 - **Skip up-to-date PLY** is gone from the batch window: **Reprocess all** alone
   decides, like `--force-all` on the command line. Off, photos whose PLY or
