@@ -199,7 +199,8 @@ class SharpBatchQtWindow(QMainWindow):
         layout.addWidget(mirror_hint)
 
         mirror_target_row = _sub_row(layout)
-        mirror_target_row.addWidget(QLabel("Target folder"))
+        self._mirror_target_label = QLabel("Target folder")
+        mirror_target_row.addWidget(self._mirror_target_label)
         self._output_mirror_edit = QLineEdit()
         mirror_target_row.addWidget(self._output_mirror_edit, stretch=1)
         self._mirror_browse_btn = QPushButton("Browse…")
@@ -524,6 +525,7 @@ class SharpBatchQtWindow(QMainWindow):
 
     def _sync_mirror_widgets(self, _checked: bool) -> None:
         on = self._mirror_chk.isChecked()
+        self._mirror_target_label.setEnabled(on)
         self._output_mirror_edit.setEnabled(on)
         self._mirror_browse_btn.setEnabled(on)
 
@@ -645,9 +647,7 @@ class SharpBatchQtWindow(QMainWindow):
 
     def _sync_stop_btn(self) -> None:
         """Stop clears the queue, so it is on only while photos wait in it."""
-        waiting = not self._job_q.empty() or (
-            self._batch_total > 0 and self._batch_done < self._batch_total
-        )
+        waiting = not self._job_q.empty()
         if self._stop_btn.isEnabled() != waiting:
             self._stop_btn.setEnabled(waiting)
 

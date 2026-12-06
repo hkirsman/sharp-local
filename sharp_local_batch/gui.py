@@ -276,7 +276,8 @@ class SharpBatchGui:
 
         mirror_target = ttk.Frame(root_f)
         mirror_target.pack(fill=tk.X, **sub_pad)
-        ttk.Label(mirror_target, text="Target folder").pack(side=tk.LEFT)
+        self._mirror_target_label = ttk.Label(mirror_target, text="Target folder")
+        self._mirror_target_label.pack(side=tk.LEFT)
         self._output_mirror_entry = ttk.Entry(
             mirror_target, textvariable=self._output_mirror_var, width=40
         )
@@ -486,6 +487,7 @@ class SharpBatchGui:
     def _sync_mirror_widgets(self) -> None:
         on = self._mirror_var.get()
         state = tk.NORMAL if on else tk.DISABLED
+        self._mirror_target_label.state(["!disabled"] if on else ["disabled"])
         self._output_mirror_entry.configure(state=state)
         self._mirror_browse_btn.configure(state=state)
 
@@ -599,9 +601,7 @@ class SharpBatchGui:
 
     def _sync_stop_btn(self) -> None:
         """Stop clears the queue, so it is on only while photos wait in it."""
-        waiting = not self._job_q.empty() or (
-            self._batch_total > 0 and self._batch_done < self._batch_total
-        )
+        waiting = not self._job_q.empty()
         self._stop_btn.configure(state="normal" if waiting else "disabled")
 
     def _poll_stop_btn(self) -> None:
