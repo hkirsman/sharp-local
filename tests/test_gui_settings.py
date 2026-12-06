@@ -22,10 +22,10 @@ def test_defaults_when_no_file(settings_file: Path) -> None:
     assert gs.load_batch_gui_settings() == gs.default_batch_gui_settings()
 
 
-def test_default_method_is_adaptive_and_a_saved_uniform_is_kept(settings_file: Path) -> None:
-    assert gs.default_batch_gui_settings()["decimation_method"] == "adaptive"
-    gs.save_batch_gui_settings({**gs.default_batch_gui_settings(), "decimation_method": "uniform"})
-    assert gs.load_batch_gui_settings()["decimation_method"] == "uniform"
+def test_default_method_is_uniform_and_a_saved_adaptive_is_kept(settings_file: Path) -> None:
+    assert gs.default_batch_gui_settings()["decimation_method"] == "uniform"
+    gs.save_batch_gui_settings({**gs.default_batch_gui_settings(), "decimation_method": "adaptive"})
+    assert gs.load_batch_gui_settings()["decimation_method"] == "adaptive"
 
 
 def test_a_saved_skip_setting_from_before_is_ignored(settings_file: Path) -> None:

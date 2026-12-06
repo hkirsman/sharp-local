@@ -331,9 +331,9 @@ def decimate_ply_splat_transform(
 
 DECIMATION_METHODS = ("uniform", "adaptive", "fast")
 
-# Adaptive looks the same as Uniform at the same count and draws more smoothly
-# (steadier in a headset, #63); it costs ~8 s more per photo at 700k on an M4.
-DEFAULT_DECIMATION_METHOD = "adaptive"
+# Uniform: at 700k on six photos it was ~8 s quicker than Adaptive (M4) and its
+# splats covered 9-31% less screen, so it is lighter to draw too (#63).
+DEFAULT_DECIMATION_METHOD = "uniform"
 
 
 @dataclass(frozen=True)

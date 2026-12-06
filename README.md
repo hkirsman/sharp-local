@@ -112,11 +112,11 @@ Headless equivalent: `python app.py --host 127.0.0.1 --port 8765` (same endpoint
 
 Optional splat count reduction (`--limit-splats` / **Limit splat count**) uses the PlayCanvas CLI `splat-transform`. **Method** picks how splats are removed. Times are for reducing a SHARP splat to 700,000 on an M4:
 
-- **Adaptive** (the default): the smoothest to move around in; the slowest, about 18 s.
-- **Uniform**: looks the same as Adaptive and takes about 10 s, but may be less smooth to move around in.
+- **Uniform** (the default): about 10 s, and it leaves the least for the viewer to draw.
+- **Adaptive**: about 18 s. It keeps more large splats, so it leaves fewer small holes but gives the viewer more to draw.
 - **Fast**: the quickest by far, under a second, so good for browsing many photos. Up close it shows a grid pattern, and distant detail is softer. It merges neighbouring SHARP splats on the GPU and uses Uniform for files not straight from SHARP or on a computer without an NVIDIA (CUDA) or Apple silicon GPU.
 
-On the CLI: `--decimation-method adaptive|uniform|fast`. Spill files go to a temporary folder, not next to your photos. **Standalone SharpBatch / SharpWeb bundles include a pinned helper** (no Node.js install). From source, helpers live under `vendor/splat-transform/`; rebuild rarely with:
+On the CLI: `--decimation-method uniform|adaptive|fast`. Spill files go to a temporary folder, not next to your photos. **Standalone SharpBatch / SharpWeb bundles include a pinned helper** (no Node.js install). From source, helpers live under `vendor/splat-transform/`; rebuild rarely with:
 
 ```bash
 ./packaging/compile-splat-transform.sh

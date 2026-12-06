@@ -14,14 +14,11 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
-- **Adaptive** is the default **Method** for **Limit splat count**, in
-  SharpBatch, SharpWeb, the command line and the HTTP API when `decimate` is
-  not sent. It looks the same as Uniform and is smoother to move around in, at
-  about 8 s more per photo at 700,000 splats on an M4. Saved batch settings
-  keep the method they have; **Reset settings** picks Adaptive (#63).
-- The **Method** menu says what each method is for and goes from smoothest to
-  quickest: **Adaptive - smoothest**, **Uniform - faster** and **Fast -
-  quickest, for browsing**. Fast is no longer marked experimental (#63).
+- The **Method** menu says what each method is for, the default first:
+  **Uniform - recommended**, **Adaptive - slower, fewer holes** and **Fast -
+  quickest, for browsing**. Fast is no longer marked experimental. The help no
+  longer says Uniform uses less memory: reducing to 700,000 splats, Adaptive
+  peaked lower (#63).
 - The batch window lists each option under the checkbox it belongs to, and
   greys out the whole line when that checkbox is off. **SPZ from existing PLY
   only** is now **Only convert existing PLY files (no new splats)**. The

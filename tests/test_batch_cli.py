@@ -87,9 +87,9 @@ def test_cli_spz_version_defaults_to_3(tmp_path: Path, monkeypatch: pytest.Monke
 
 @pytest.mark.parametrize(
     ("args", "expected"),
-    [((), "adaptive"), (("--decimation-method", "uniform"), "uniform")],
+    [((), "uniform"), (("--decimation-method", "adaptive"), "adaptive")],
 )
-def test_cli_decimation_method_defaults_to_adaptive(
+def test_cli_decimation_method_defaults_to_uniform(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, args: tuple[str, ...], expected: str
 ) -> None:
     (tmp_path / "a.jpg").write_bytes(b"jpeg")

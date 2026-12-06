@@ -8,8 +8,8 @@ from sharp_local_batch import gui_text
 from sharp_local_batch.core import DECIMATION_METHODS, DEFAULT_DECIMATION_METHOD
 
 
-def test_default_method_is_adaptive() -> None:
-    assert DEFAULT_DECIMATION_METHOD == "adaptive"
+def test_default_method_is_uniform() -> None:
+    assert DEFAULT_DECIMATION_METHOD == "uniform"
 
 
 def test_the_menu_lists_every_method_once_default_first() -> None:

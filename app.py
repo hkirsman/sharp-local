@@ -240,7 +240,7 @@ def _parse_spz_version_form() -> tuple[int, Optional[str]]:
 def _parse_decimation_method_form() -> tuple[str, Optional[str]]:
     """``decimate`` form field: (method, error message or None).
 
-    ``adaptive`` (the default), ``uniform`` or ``fast``; anything else is an
+    ``uniform`` (the default), ``adaptive`` or ``fast``; anything else is an
     error, so a typo does not quietly decimate another way. If the client omits
     it, fall back to the choice in the batch GUI when it started the HTTP
     server (``DEFAULT_DECIMATION_METHOD``), as the splat limit does.

@@ -100,10 +100,10 @@
               class="splat-limit-input"
               disabled
               aria-label="How splats are removed when limiting"
-              title="Adaptive (the default): the smoothest to move around in. The slowest: reducing to 700,000 splats takes about 18 s on an M4.&#10;Uniform: looks the same as Adaptive and takes about 10 s, but it may be less smooth to move around in.&#10;Fast: the quickest by far, under a second, so good for browsing many photos. Up close it shows a grid pattern, and distant detail is softer. Needs an NVIDIA or Apple silicon GPU and a file straight from SHARP; otherwise Uniform runs instead."
+              title="Uniform (the default): reducing to 700,000 splats takes about 10 s on an M4, and it leaves the least for the viewer to draw.&#10;Adaptive: about 18 s. It keeps more large splats, so it leaves fewer small holes but gives the viewer more to draw.&#10;Fast: the quickest by far, under a second, so good for browsing many photos. Up close it shows a grid pattern, and distant detail is softer. Needs an NVIDIA or Apple silicon GPU and a file straight from SHARP; otherwise Uniform runs instead."
             >
-              <option value="adaptive" selected>Adaptive - smoothest</option>
-              <option value="uniform">Uniform - faster</option>
+              <option value="uniform" selected>Uniform - recommended</option>
+              <option value="adaptive">Adaptive - slower, fewer holes</option>
               <option value="fast">Fast - quickest, for browsing</option>
             </select>
             <label class="splat-limit-check">

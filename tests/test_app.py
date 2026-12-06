@@ -186,12 +186,12 @@ def test_parse_export_spz_form(client, value: str | None, expected: bool) -> Non
 @pytest.mark.parametrize(
     ("value", "expected"),
     [
-        (None, ("adaptive", None)),
-        ("", ("adaptive", None)),
+        (None, ("uniform", None)),
+        ("", ("uniform", None)),
         ("uniform", ("uniform", None)),
         (" Adaptive ", ("adaptive", None)),
         ("FAST", ("fast", None)),
-        ("adapative", ("adaptive", "decimate must be uniform, adaptive or fast")),
+        ("adapative", ("uniform", "decimate must be uniform, adaptive or fast")),
     ],
 )
 def test_parse_decimation_method_form(client, value: str | None, expected: tuple) -> None:
@@ -201,7 +201,7 @@ def test_parse_decimation_method_form(client, value: str | None, expected: tuple
 
 
 @pytest.mark.parametrize(
-    ("default", "expected"), [("fast", "fast"), ("uniform", "uniform"), ("best", "adaptive")]
+    ("default", "expected"), [("fast", "fast"), ("adaptive", "adaptive"), ("best", "uniform")]
 )
 def test_parse_decimation_method_falls_back_to_batch_window_default(
     client, monkeypatch: pytest.MonkeyPatch, default: str, expected: str
@@ -358,8 +358,7 @@ def test_transform_applies_splat_limit(
         content_type="multipart/form-data",
     )
     assert resp.status_code == 200
-    # No decimate sent and no batch window default: Adaptive (#63).
-    assert [(target, adaptive) for _, target, adaptive in calls] == [(10, True)]
+    assert [(target, adaptive) for _, target, adaptive in calls] == [(10, False)]
     out = tmp_path / "out.ply"
     out.write_bytes(resp.get_data())
     assert count_ply_vertices(out) == 10
