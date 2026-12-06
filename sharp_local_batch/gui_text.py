@@ -27,7 +27,7 @@ METHOD_TOOLTIP = (
     "M4, and it leaves the least for the viewer to draw.\n"
     "Adaptive: about 18 s. It keeps more large splats, so it leaves fewer small "
     "holes but gives the viewer more to draw.\n"
-    "Fast: the quickest by far, under a second, so good for browsing many "
+    "Fast: the quickest by far, about a second, so good for browsing many "
     "photos. Up close it shows a grid pattern, and distant detail is softer. "
     "Needs an NVIDIA or Apple silicon GPU and a file straight from SHARP; "
     "otherwise Uniform runs instead."

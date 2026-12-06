@@ -113,7 +113,7 @@ Synchronous: hold the connection until the splat file is ready.
   700,000 splats on an M4 and leaves the least for the viewer to draw;
   `adaptive` takes about 18 s and keeps more large splats, so it leaves fewer
   small holes but gives the viewer more to draw; `fast` is the quickest by far
-  (under a second), with a grid pattern up close and softer distant detail. It
+  (about a second), with a grid pattern up close and softer distant detail. It
   merges neighbouring SHARP splats on the GPU and uses `uniform` when that does
   not apply or the server has no CUDA or Apple MPS GPU.
   Any other value is a 400.
