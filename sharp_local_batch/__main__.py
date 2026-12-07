@@ -15,6 +15,8 @@ from sharp_local_batch.batch_runner import scan_jobs
 from sharp_local_batch.core import (
     DECIMATION_METHODS,
     DEFAULT_DECIMATION_METHOD,
+    DEFAULT_SHARP_SIZE,
+    SHARP_SIZES,
     DEFAULT_SPZ_VERSION,
     PHOTOS_LIBRARY_MIRROR_HELP,
     SPZ_VERSIONS,
@@ -152,6 +154,17 @@ def _cli_main() -> int:
         "--force-all",
         action="store_true",
         help="Reprocess every image (ignore PLY freshness)",
+    )
+    p.add_argument(
+        "--sharp-size",
+        type=int,
+        choices=SHARP_SIZES,
+        default=DEFAULT_SHARP_SIZE,
+        help=(
+            "Size SHARP squeezes each photo to (default %(default)s, 1.18M splats). "
+            "2688 gives 3.61M splats and finer detail, but SHARP takes about 5x as "
+            "long. It is larger than the size SHARP was trained at"
+        ),
     )
     p.add_argument(
         "--limit-splats",
@@ -326,6 +339,7 @@ def _cli_main() -> int:
             limit_splats=args.limit_splats,
             max_splats=max_s,
             decimation_method=args.decimation_method,
+            sharp_size=args.sharp_size,
             ply_output_path=ply_target,
             export_spz=args.export_spz,
             spz_only=args.spz_only,

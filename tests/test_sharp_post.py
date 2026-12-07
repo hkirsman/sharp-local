@@ -1,6 +1,7 @@
 """sharp_post's faster post-processing gives what ml-sharp's own code gives.
 
-These need PyTorch and the ml-sharp submodule, so they skip in CI (CLAUDE.md).
+Most of these need PyTorch and the ml-sharp submodule, so they skip in CI
+(CLAUDE.md).
 """
 
 from __future__ import annotations
@@ -125,3 +126,35 @@ def test_decomposition_keeps_svd_order_and_handles_flat_splats(
     torch.testing.assert_close(
         G.compose_covariance_matrices(q, s).double(), cov.double(), rtol=1e-5, atol=1e-7
     )
+
+
+@pytest.mark.parametrize(
+    ("size", "ok"),
+    [(1536, True), (2688, True), (3840, True),
+     (384, False), (1152, False), (1824, False), (2112, False), (2400, False)],
+)
+def test_valid_sizes_tile_evenly_at_both_pyramid_levels(size: int, ok: bool) -> None:
+    assert sharp_post.is_valid_size(size) is ok
+
+
+def test_predict_image_refuses_a_size_the_encoder_cannot_split() -> None:
+    with pytest.raises(ValueError, match="2112"):
+        sharp_post.predict_image(None, None, 35.0, None, 2112)  # type: ignore[arg-type]
+
+
+def test_predict_image_at_a_larger_size_feeds_the_network_that_square(
+    sharp_modules: tuple[Any, Any],
+) -> None:
+    torch, G = sharp_modules
+    import numpy as np
+
+    ndc = _gaussians(torch, G, 3000)
+    shapes: list[tuple[int, ...]] = []
+
+    def predictor(image: Any, disparity_factor: Any) -> Any:
+        shapes.append(tuple(image.shape))
+        return ndc
+
+    image = np.random.default_rng(3).integers(0, 256, (30, 40, 3), dtype=np.uint8)
+    sharp_post.predict_image(predictor, image, 35.0, torch.device("cpu"), 2688)
+    assert shapes == [(1, 3, 2688, 2688)]

@@ -112,3 +112,29 @@ def test_cli_refuses_an_unknown_spz_version(
         _run_cli(monkeypatch, "--folder", str(tmp_path), "--spz-version", "4")
     assert exc.value.code == 2
     assert "--spz-version" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("args", "expected"), [((), 1536), (("--sharp-size", "2688"), 2688)])
+def test_cli_passes_the_sharp_size_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, args: tuple[str, ...], expected: int
+) -> None:
+    (tmp_path / "a.jpg").write_bytes(b"jpeg")
+    monkeypatch.setattr(cli, "_ensure_model_ready_for_cli", lambda: 0)
+    calls: list[dict[str, Any]] = []
+
+    def update(path: Path, **kwargs: Any) -> core.PlySidecarResult:
+        calls.append(kwargs)
+        return core.PlySidecarResult(ok=True, image_path=path, ply_path=path, message="ok")
+
+    monkeypatch.setattr(cli, "update_ply_sidecar", update)
+    assert _run_cli(monkeypatch, "--folder", str(tmp_path), *args) == 0
+    assert [c["sharp_size"] for c in calls] == [expected]
+
+
+def test_cli_refuses_an_unknown_sharp_size(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exc:
+        _run_cli(monkeypatch, "--folder", str(tmp_path), "--sharp-size", "2112")
+    assert exc.value.code == 2
+    assert "--sharp-size" in capsys.readouterr().err

@@ -20,6 +20,7 @@ from sharp_local_batch.gui_settings import (
 )
 from sharp_local_batch.core import (
     DEFAULT_DECIMATION_METHOD,
+    DEFAULT_SHARP_SIZE,
     DEFAULT_SPZ_VERSION,
     PHOTOS_LIBRARY_MIRROR_HELP,
     SPZ_VERSIONS,
@@ -33,9 +34,12 @@ from sharp_local_batch.core import (
 )
 from sharp_local_batch.gui_text import (
     METHOD_LABELS,
+    SIZE_LABELS,
     SPZ_ONLY_LABEL,
     method_for_label,
     method_label,
+    size_for_label,
+    size_label,
 )
 from sharp_local_batch.network import server_status
 
@@ -60,6 +64,7 @@ class SharpBatchGui:
         self._limit_var = tk.BooleanVar(value=False)
         self._max_splats_var = tk.StringVar(value="500000")
         self._method_var = tk.StringVar(value=method_label(DEFAULT_DECIMATION_METHOD))
+        self._size_var = tk.StringVar(value=size_label(DEFAULT_SHARP_SIZE))
         self._spz_var = tk.BooleanVar(value=True)
         self._spz_version_var = tk.StringVar(value=str(DEFAULT_SPZ_VERSION))
         self._spz_only_var = tk.BooleanVar(value=False)
@@ -79,6 +84,7 @@ class SharpBatchGui:
         self._snap_lim = False
         self._snap_max: int | None = None
         self._snap_method = DEFAULT_DECIMATION_METHOD
+        self._snap_sharp_size = DEFAULT_SHARP_SIZE
         self._snap_skip = True
         self._snap_spz = True
         self._snap_spz_only = False
@@ -118,6 +124,7 @@ class SharpBatchGui:
             "limit_splats": self._limit_var.get(),
             "max_splats": self._max_splats_var.get().strip() or "500000",
             "decimation_method": self._decimation_method(),
+            "sharp_size": self._sharp_size(),
             "export_spz": self._spz_var.get(),
             "spz_version": self._spz_version(),
             "spz_only": self._spz_only_var.get(),
@@ -148,6 +155,7 @@ class SharpBatchGui:
         self._max_splats_var.set(str(d.get("max_splats", "500000")))
         method = str(d.get("decimation_method", DEFAULT_DECIMATION_METHOD))
         self._method_var.set(method_label(method))
+        self._size_var.set(size_label(d.get("sharp_size", DEFAULT_SHARP_SIZE)))
         self._spz_var.set(bool(d.get("export_spz", True)))
         version = d.get("spz_version", DEFAULT_SPZ_VERSION)
         self._spz_version_var.set(str(version if version in SPZ_VERSIONS else DEFAULT_SPZ_VERSION))
@@ -303,6 +311,17 @@ class SharpBatchGui:
             text="Reprocess all (ignore PLY freshness)",
             variable=self._force_all_var,
         ).pack(side=tk.LEFT, padx=(16, 0))
+
+        size_row = ttk.Frame(root_f)
+        size_row.pack(fill=tk.X, **group_pad)
+        ttk.Label(size_row, text="SHARP size").pack(side=tk.LEFT, padx=(0, 4))
+        ttk.Combobox(
+            size_row,
+            textvariable=self._size_var,
+            values=SIZE_LABELS,
+            state="readonly",
+            width=30,
+        ).pack(side=tk.LEFT)
 
         self._limit_cb = ttk.Checkbutton(
             root_f, text="Limit splat count", variable=self._limit_var
@@ -461,6 +480,9 @@ class SharpBatchGui:
     def _decimation_method(self) -> str:
         return method_for_label(self._method_var.get())
 
+    def _sharp_size(self) -> int:
+        return size_for_label(self._size_var.get())
+
     def _spz_version(self) -> int:
         value = self._spz_version_var.get()
         return int(value) if value in {str(v) for v in SPZ_VERSIONS} else DEFAULT_SPZ_VERSION
@@ -545,6 +567,7 @@ class SharpBatchGui:
             self._snap_lim = bool(lim)
             self._snap_max = mx if lim else None
             self._snap_method = self._decimation_method()
+            self._snap_sharp_size = self._sharp_size()
             self._snap_skip = skip
             self._snap_spz = spz
             self._snap_spz_only = spz_only
@@ -958,6 +981,7 @@ class SharpBatchGui:
         app.config["DEFAULT_LIMIT_SPLATS"] = limit_default
         app.config["DEFAULT_MAX_SPLATS"] = max_s
         app.config["DEFAULT_DECIMATION_METHOD"] = method_default
+        app.config["DEFAULT_SHARP_SIZE"] = self._sharp_size()
         try:
             httpd = create_wsgi_server(host, port)
         except OSError as exc:
@@ -1106,6 +1130,7 @@ class SharpBatchGui:
                 lim = self._snap_lim
                 max_s = self._snap_max
                 method = self._snap_method
+                sharp_size = self._snap_sharp_size
                 skip = self._snap_skip
                 spz = self._snap_spz
                 spz_only = self._snap_spz_only
@@ -1136,6 +1161,7 @@ class SharpBatchGui:
                 limit_splats=lim,
                 max_splats=max_s if lim else None,
                 decimation_method=method,
+                sharp_size=sharp_size,
                 ply_output_path=ply_target,
                 export_spz=spz,
                 spz_only=spz_only,

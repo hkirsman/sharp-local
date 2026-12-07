@@ -9,7 +9,9 @@ from typing import Any, Mapping
 from sharp_local_batch.core import (
     DECIMATION_METHODS,
     DEFAULT_DECIMATION_METHOD,
+    DEFAULT_SHARP_SIZE,
     DEFAULT_SPZ_VERSION,
+    SHARP_SIZES,
     SPZ_VERSIONS,
 )
 
@@ -27,6 +29,7 @@ def default_batch_gui_settings() -> dict[str, Any]:
         "folder": "",
         "recursive": True,
         "force_all": False,
+        "sharp_size": DEFAULT_SHARP_SIZE,
         "limit_splats": False,
         "max_splats": "500000",
         "decimation_method": DEFAULT_DECIMATION_METHOD,
@@ -69,6 +72,13 @@ def _as_spz_version(value: object) -> int:
     return DEFAULT_SPZ_VERSION
 
 
+def _as_sharp_size(value: object) -> int:
+    """A saved SHARP size, or the default for anything not in ``SHARP_SIZES``."""
+    if isinstance(value, int) and not isinstance(value, bool) and value in SHARP_SIZES:
+        return value
+    return DEFAULT_SHARP_SIZE
+
+
 def _as_str(value: object, default: str) -> str:
     if isinstance(value, str):
         return value
@@ -95,6 +105,7 @@ def load_batch_gui_settings() -> dict[str, Any]:
     if raw.get("decimation_method") in DECIMATION_METHODS:
         base["decimation_method"] = raw["decimation_method"]
     base["spz_version"] = _as_spz_version(raw.get("spz_version"))
+    base["sharp_size"] = _as_sharp_size(raw.get("sharp_size"))
     base["schema_version"] = _SCHEMA_VERSION
     return base
 
@@ -131,6 +142,8 @@ def _merged_equals_defaults(merged: Mapping[str, Any]) -> bool:
     if merged.get("decimation_method", d["decimation_method"]) != d["decimation_method"]:
         return False
     if _as_spz_version(merged.get("spz_version")) != d["spz_version"]:
+        return False
+    if _as_sharp_size(merged.get("sharp_size")) != d["sharp_size"]:
         return False
     return True
 

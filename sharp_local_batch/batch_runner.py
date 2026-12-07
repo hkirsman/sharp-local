@@ -12,6 +12,7 @@ from watchdog.observers import Observer
 
 from sharp_local_batch.core import (
     DEFAULT_DECIMATION_METHOD,
+    DEFAULT_SHARP_SIZE,
     DEFAULT_SPZ_VERSION,
     PlySidecarResult,
     effective_batch_scan_root,
@@ -226,6 +227,7 @@ def worker_loop(
     remove_ply_after_spz: bool = True,
     decimation_method: str = DEFAULT_DECIMATION_METHOD,
     spz_version: int = DEFAULT_SPZ_VERSION,
+    sharp_size: int = DEFAULT_SHARP_SIZE,
 ) -> None:
     """Drain ``job_q`` until ``None`` sentinel or ``stop_event``."""
     while True:
@@ -268,6 +270,7 @@ def worker_loop(
                 limit_splats=limit_splats,
                 max_splats=max_splats,
                 decimation_method=decimation_method,
+                sharp_size=sharp_size,
                 ply_output_path=ply_target,
                 export_spz=export_spz,
                 spz_only=spz_only,
