@@ -8,7 +8,7 @@ All notable changes to this project will be documented in this file.
 
 - **Version** next to **Export SPZ**, in SharpBatch, SharpWeb and the command
   line (`--spz-version 2|3`): 3 is the default and works as before, 2 is for
-  viewers that read only version 2, such as the Meta Spatial SDK on Quest. A
+  viewers that read only version 2, such as the Meta Spatial SDK. A
   batch run treats a `.spz` in the other version as out of date; when its PLY
   was removed, the `.spz` is rewritten from itself, with no new render (#57).
 
@@ -49,11 +49,11 @@ server.
   (#38, #46).
 - **Allow other devices on this network** next to **Start server**, off by
   default. When it is on, the server shows the address to type on a phone or
-  headset (#35).
+  another computer (#35).
 - HTTP API: `/transform` and `/api/generate` take `decimate` (`uniform`,
   `adaptive` or `fast`). `/transform` takes `spz_version` (`2` or `3`, default
   `3`) for viewers that read only SPZ version 2, such as the Meta Spatial SDK
-  on Quest 3 (#38, #52).
+  (#38, #52).
 - `bootstrap.bat`, the Windows setup script, next to `bootstrap.sh` (#50).
 
 ### Changed
