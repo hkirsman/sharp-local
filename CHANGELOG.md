@@ -6,6 +6,12 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- **SHARP size** in SharpBatch, SharpWeb, the command line (`--sharp-size`)
+  and the HTTP API (`sharp_size`): 1536 (the default, as before) or 2688.
+  2688 gives 3.61 million splats instead of 1.18 million and finer detail, but
+  SHARP takes about 5x as long. It is larger than the size SHARP was trained
+  at. To reduce a 2688 splat, use the Fast method: splat-transform crashed on
+  3.6 million splats.
 - **Version** next to **Export SPZ**, in SharpBatch, SharpWeb and the command
   line (`--spz-version 2|3`): 3 is the default and works as before, 2 is for
   viewers that read only version 2, such as the Meta Spatial SDK on Quest. A

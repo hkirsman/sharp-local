@@ -108,6 +108,15 @@ To use the server from another device, such as a phone, tick **Allow other devic
 
 Headless equivalent: `python app.py --host 127.0.0.1 --port 8765` (same endpoints; also serves the browser UI at `/`). With `--host 0.0.0.0` the log also prints the network address.
 
+### SHARP size
+
+**SHARP size** (`--sharp-size 1536|2688`) is the size SHARP squeezes each photo to before it makes the splat. The splat grid is half that size a side, in two layers:
+
+- **1536** (the default, SHARP's own): 1.18 million splats. SHARP's step takes about 8 s for a 12 MP photo on an M4.
+- **2688**: 3.61 million splats, finer detail. About 40 s for the same photo.
+
+2688 is larger than the size SHARP was trained at. Sizes in between do not fit how SHARP cuts the photo into tiles. To reduce a 2688 splat, use the **Fast** method: on a 36 GB M4, splat-transform (Uniform and Adaptive) crashed at 19 GB on 3.6 million splats, while Fast took a 12 MP photo to 700,000 splats in about 40 s in all. With **Limit splat count** on, much of the extra detail is removed again. A batch run does not redo photos made at another size: tick **Reprocess all** (`--force-all`) to change them.
+
 ### Optional splat count reduction (`splat-transform`)
 
 Optional splat count reduction (`--limit-splats` / **Limit splat count**) uses the PlayCanvas CLI `splat-transform`. **Method** picks how splats are removed. Times are for reducing a SHARP splat to 700,000 on an M4:

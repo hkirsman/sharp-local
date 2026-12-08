@@ -1,11 +1,16 @@
-"""The method menu's labels both batch windows show (#63)."""
+"""The method and SHARP size menus' labels both batch windows show (#63)."""
 
 from __future__ import annotations
 
 import pytest
 
 from sharp_local_batch import gui_text
-from sharp_local_batch.core import DECIMATION_METHODS, DEFAULT_DECIMATION_METHOD
+from sharp_local_batch.core import (
+    DECIMATION_METHODS,
+    DEFAULT_DECIMATION_METHOD,
+    DEFAULT_SHARP_SIZE,
+    SHARP_SIZES,
+)
 
 
 def test_default_method_is_uniform() -> None:
@@ -41,6 +46,26 @@ def test_text_uses_ascii_hyphens() -> None:
         gui_text.METHOD_TOOLTIP,
         gui_text.SPZ_ONLY_LABEL,
         gui_text.SPZ_ONLY_TOOLTIP,
+        *gui_text.SIZE_LABELS,
+        gui_text.SIZE_TOOLTIP,
     ]
     for text in texts:
         assert "–" not in text and "—" not in text
+
+
+def test_size_menu_starts_with_the_default_and_names_each_size() -> None:
+    assert DEFAULT_SHARP_SIZE == 1536
+    assert gui_text.SIZE_LABELS[0].startswith(str(DEFAULT_SHARP_SIZE))
+    for size, label in zip(SHARP_SIZES, gui_text.SIZE_LABELS):
+        assert label.startswith(str(size))
+
+
+@pytest.mark.parametrize("size", SHARP_SIZES)
+def test_size_label_round_trip(size: int) -> None:
+    assert gui_text.size_for_label(gui_text.size_label(size)) == size
+
+
+def test_unknown_sizes_fall_back_to_the_default() -> None:
+    assert gui_text.size_label(4096) == gui_text.size_label(DEFAULT_SHARP_SIZE)
+    assert gui_text.size_label("2688") == gui_text.size_label(DEFAULT_SHARP_SIZE)
+    assert gui_text.size_for_label("huge") == DEFAULT_SHARP_SIZE

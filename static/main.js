@@ -17,6 +17,7 @@ const decimateSelect = document.getElementById("decimateSelect");
 const maxSplatsInput = document.getElementById("maxSplatsInput");
 const exportSpzCheck = document.getElementById("exportSpzCheck");
 const spzVersionSelect = document.getElementById("spzVersionSelect");
+const sharpSizeSelect = document.getElementById("sharpSizeSelect");
 const splatInfo = document.getElementById("splatInfo");
 const modelBanner = document.getElementById("modelBanner");
 const modelBannerMessage = document.getElementById("modelBannerMessage");
@@ -351,6 +352,12 @@ function formatElapsed(sec) {
   return `${m}m ${s.toFixed(1)}s`;
 }
 
+// Only a size other than the stock 1536 is worth a word on the splat line.
+function sharpSizeNote(size) {
+  const n = Number(size);
+  return Number.isFinite(n) && n > 0 && n !== 1536 ? ` · SHARP ${n}` : "";
+}
+
 function setSplatInfoFromApi(data) {
   if (!splatInfo || data.splat_count == null) return;
   let text = formatSplatLine(
@@ -361,6 +368,7 @@ function setSplatInfoFromApi(data) {
   if (data.decimate_error) {
     text += ` — ${data.decimate_error}`;
   }
+  text += sharpSizeNote(data.sharp_size);
   if (data.elapsed_seconds != null && Number.isFinite(Number(data.elapsed_seconds))) {
     text += ` · ${formatElapsed(data.elapsed_seconds)}`;
   }
@@ -396,6 +404,7 @@ function setSplatInfoFromSelect() {
   if (opt.dataset.decimateError) {
     text += ` — ${opt.dataset.decimateError}`;
   }
+  text += sharpSizeNote(opt.dataset.sharpSize);
   if (opt.dataset.elapsedSeconds) {
     const es = Number(opt.dataset.elapsedSeconds);
     if (Number.isFinite(es)) {
@@ -622,6 +631,7 @@ btnGenerate.addEventListener("click", async () => {
   }
   const fd = new FormData();
   fd.append("file", currentFile, currentFile.name);
+  fd.append("sharp_size", sharpSizeSelect?.value || "1536");
   if (limitSplatsCheck.checked) {
     fd.append("limit_splats", "1");
     const raw = parseInt(maxSplatsInput.value, 10);
@@ -708,6 +718,7 @@ async function refreshScenes(selectId = null) {
         if (s.splat_count_full != null) opt.dataset.splatCountFull = String(s.splat_count_full);
         if (s.splat_limit_applied) opt.dataset.splatLimited = "1";
         if (s.decimate_error) opt.dataset.decimateError = s.decimate_error;
+        if (s.sharp_size != null) opt.dataset.sharpSize = String(s.sharp_size);
         if (s.elapsed_seconds != null && Number.isFinite(Number(s.elapsed_seconds))) {
           opt.dataset.elapsedSeconds = String(s.elapsed_seconds);
         }

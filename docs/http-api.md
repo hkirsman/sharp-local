@@ -107,6 +107,14 @@ Synchronous: hold the connection until the splat file is ready.
   such as the Meta Spatial SDK, which stops the app on a version 3 file. The
   versions hold the same splat and differ only in how rotations are packed.
   Any other value is a 400.
+- `sharp_size` (optional) - `1536` (the default) or `2688`, the size SHARP
+  squeezes the photo to before it makes the splat. 2688 gives 3.61 million
+  splats instead of 1.18 million and finer detail, but SHARP takes about 5x as
+  long (40 s instead of 8 s for a 12 MP photo on an M4). It is larger than the
+  size SHARP was trained at. Sizes in between do not fit SHARP's tiles. Any
+  other value is a 400. To reduce a 2688 splat, send `decimate=fast`:
+  splat-transform (`uniform`, `adaptive`) crashed on 3.6 million splats on a
+  36 GB Mac, and the answer then carries `decimate_error`.
 - `limit_splats` (optional) - `1` to reduce the splat count to `max_splats`
   (required with it, 1 to 10,000,000) with splat-transform.
 - `decimate` (optional) - `uniform` (the default) takes about 10 s to reach
@@ -120,7 +128,8 @@ Synchronous: hold the connection until the splat file is ready.
 
 When `limit_splats` is omitted, the batch app's **Limit splat count**,
 **Max splats** and **Method** at the time **Start server** was clicked apply;
-when `decimate` is omitted, its **Method** does.
+when `decimate` is omitted, its **Method** does, and when `sharp_size` is
+omitted, its **SHARP size**.
 
 **Success (200):** raw bytes, not JSON
 
@@ -194,4 +203,5 @@ The web UI still uses JSON endpoints under `/api/` (e.g. `POST /api/generate`).
 New integrations should prefer `/health` and `/transform` above. `POST /api/generate`
 also returns **503** until the model is ready. It takes the same optional `spz_version`
 field as `/transform` (`3` or `2`, anything else a **400**) for the `splat.spz` it writes
-when `export_spz` is on.
+when `export_spz` is on, and the same `sharp_size`, which its JSON answer and the scene's
+`meta.json` repeat.

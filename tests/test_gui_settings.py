@@ -160,3 +160,18 @@ def test_unknown_spz_version_falls_back_to_the_default(settings_file: Path, save
     settings_file.parent.mkdir(parents=True)
     settings_file.write_text(json.dumps({"spz_version": saved, "folder": "/x"}), encoding="utf-8")
     assert gs.load_batch_gui_settings()["spz_version"] == 3
+
+
+def test_sharp_size_is_saved(settings_file: Path) -> None:
+    assert gs.default_batch_gui_settings()["sharp_size"] == 1536
+    gs.save_batch_gui_settings({"sharp_size": 2688})
+    assert gs.load_batch_gui_settings()["sharp_size"] == 2688
+    gs.save_batch_gui_settings({"sharp_size": 1536})
+    assert not settings_file.exists()  # back at the defaults
+
+
+@pytest.mark.parametrize("saved", [2112, "2688", True, None, 2688.0])
+def test_unknown_sharp_size_falls_back_to_the_default(settings_file: Path, saved: object) -> None:
+    settings_file.parent.mkdir(parents=True)
+    settings_file.write_text(json.dumps({"sharp_size": saved, "folder": "/x"}), encoding="utf-8")
+    assert gs.load_batch_gui_settings()["sharp_size"] == 1536

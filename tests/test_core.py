@@ -685,3 +685,44 @@ def test_gpu_turn_releases_memory_when_the_job_fails(monkeypatch: pytest.MonkeyP
 
     assert released == [1]
     assert not core.PREDICT_LOCK.locked()
+
+
+# --- SHARP size ---------------------------------------------------------------
+
+
+def test_sharp_sizes_are_ones_the_encoder_can_split() -> None:
+    from sharp_local_batch import sharp_post
+
+    assert core.DEFAULT_SHARP_SIZE == core.SHARP_SIZES[0] == sharp_post.STOCK_SIZE
+    assert all(sharp_post.is_valid_size(s) for s in core.SHARP_SIZES)
+
+
+def test_unknown_sharp_size_fails_before_sharp_loads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(core, "supported_image_suffixes", lambda: frozenset({".jpg"}))
+
+    def fail() -> None:
+        raise AssertionError("SHARP should not load")
+
+    monkeypatch.setattr(core, "ensure_sharp_imports", fail)
+    img = _touch(tmp_path / "a.jpg", 1000)
+    result = core.process_image_to_sidecar_ply(img, sharp_size=2112, export_spz=False)
+    assert not result.ok
+    assert result.message == "SHARP size must be one of 1536, 2688"
+
+
+@pytest.mark.parametrize("spz_only", [False, True])
+def test_update_passes_the_sharp_size_to_inference(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, spz_only: bool
+) -> None:
+    sizes: list[int] = []
+
+    def process(image_path: Path, **kwargs: Any) -> core.PlySidecarResult:
+        sizes.append(kwargs["sharp_size"])
+        return core.PlySidecarResult(ok=True, image_path=image_path, ply_path=image_path, message="ok")
+
+    monkeypatch.setattr(core, "process_image_to_sidecar_ply", process)
+    img = _touch(tmp_path / "a.jpg", 1000)
+    core.update_ply_sidecar(img, skip_up_to_date=False, spz_only=spz_only, sharp_size=2688)
+    assert sizes == [2688]

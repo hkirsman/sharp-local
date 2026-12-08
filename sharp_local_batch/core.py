@@ -329,6 +329,14 @@ def decimate_ply_splat_transform(
             shutil.rmtree(scratch, ignore_errors=True)
 
 
+# SHARP's input size: the photo is squeezed to this square before the network,
+# and the splat grid is half of it a side, in two layers. 1536 is ml-sharp's own
+# (1.18M splats); 2688 gives 3.61M, finer but about 5x slower, and larger than
+# the size SHARP was trained at. Sizes in between do not split into SHARP's
+# tiles (sharp_post.SIZE_STEP); the next one, 3840, is too slow to offer.
+SHARP_SIZES = (1536, 2688)
+DEFAULT_SHARP_SIZE = 1536
+
 DECIMATION_METHODS = ("uniform", "adaptive", "fast")
 
 # Uniform: at 700k on six photos it was ~8 s quicker than Adaptive (M4) and its
@@ -769,12 +777,15 @@ def process_image_to_sidecar_ply(
     limit_splats: bool = False,
     max_splats: Optional[int] = None,
     decimation_method: str = DEFAULT_DECIMATION_METHOD,
+    sharp_size: int = DEFAULT_SHARP_SIZE,
     ply_output_path: Optional[Path] = None,
     export_spz: bool = True,
     remove_ply_after_spz: bool = True,
     spz_version: int = DEFAULT_SPZ_VERSION,
 ) -> PlySidecarResult:
-    """Run SHARP on ``image_path`` and write PLY beside it or at ``ply_output_path``; optional decimate + SPZ."""
+    """Run SHARP on ``image_path`` and write PLY beside it or at ``ply_output_path``; optional decimate + SPZ.
+
+    ``sharp_size`` is SHARP's input size, one of :data:`SHARP_SIZES`."""
     image_path = image_path.resolve()
     ply_path = sidecar_ply_path(image_path) if ply_output_path is None else ply_output_path.resolve()
 
@@ -795,6 +806,14 @@ def process_image_to_sidecar_ply(
                 message="max_splats must be at least 1",
             )
 
+    if sharp_size not in SHARP_SIZES:
+        return PlySidecarResult(
+            ok=False,
+            image_path=image_path,
+            ply_path=ply_path,
+            message=f"SHARP size must be one of {', '.join(map(str, SHARP_SIZES))}",
+        )
+
     ensure_sharp_imports()
     from sharp.utils import io as sharp_io
 
@@ -809,7 +828,7 @@ def process_image_to_sidecar_ply(
             image, _, f_px = sharp_io.load_rgb(image_path)
             height, width = int(image.shape[0]), int(image.shape[1])
             device = torch.device(device_str)
-            gaussians = predict_image(predictor, image, f_px, device)
+            gaussians = predict_image(predictor, image, f_px, device, sharp_size)
             save_ply(gaussians, f_px, (height, width), ply_path)
     except Exception as e:
         LOGGER.exception("Inference failed for %s", image_path)
@@ -935,6 +954,7 @@ def update_ply_sidecar(
     limit_splats: bool = False,
     max_splats: Optional[int] = None,
     decimation_method: str = DEFAULT_DECIMATION_METHOD,
+    sharp_size: int = DEFAULT_SHARP_SIZE,
     ply_output_path: Optional[Path] = None,
     export_spz: bool = True,
     spz_only: bool = False,
@@ -964,6 +984,10 @@ def update_ply_sidecar(
     ``.spz`` files are written in ``spz_version`` (one of ``SPZ_VERSIONS``); a
     sidecar in another version is not up to date and is written again.
 
+    ``sharp_size`` is SHARP's input size (one of ``SHARP_SIZES``) when SHARP
+    runs. A PLY or ``.spz`` made at another size still counts as up to date: the
+    files do not record it, so force a re-render to change it.
+
     ``elapsed_seconds`` on the result is wall time for this call (including
     skip / SPZ-only paths).
     """
@@ -974,6 +998,7 @@ def update_ply_sidecar(
         limit_splats=limit_splats,
         max_splats=max_splats,
         decimation_method=decimation_method,
+        sharp_size=sharp_size,
         ply_output_path=ply_output_path,
         export_spz=export_spz,
         spz_only=spz_only,
@@ -990,6 +1015,7 @@ def _update_ply_sidecar_inner(
     limit_splats: bool = False,
     max_splats: Optional[int] = None,
     decimation_method: str = DEFAULT_DECIMATION_METHOD,
+    sharp_size: int = DEFAULT_SHARP_SIZE,
     ply_output_path: Optional[Path] = None,
     export_spz: bool = True,
     spz_only: bool = False,
@@ -1023,6 +1049,7 @@ def _update_ply_sidecar_inner(
                 limit_splats=limit_splats,
                 max_splats=max_splats,
                 decimation_method=decimation_method,
+                sharp_size=sharp_size,
                 ply_output_path=ply_path,
                 export_spz=export_spz,
                 remove_ply_after_spz=remove_ply_after_spz,
@@ -1202,6 +1229,7 @@ def _update_ply_sidecar_inner(
         limit_splats=limit_splats,
         max_splats=max_splats,
         decimation_method=decimation_method,
+        sharp_size=sharp_size,
         ply_output_path=ply_path,
         export_spz=export_spz,
         remove_ply_after_spz=remove_ply_after_spz,

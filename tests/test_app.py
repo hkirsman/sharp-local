@@ -37,6 +37,7 @@ def client(manager: FakeModelManager, tmp_path: Path, monkeypatch: pytest.Monkey
     monkeypatch.setattr(web_app, "OUTPUTS_DIR", tmp_path / "outputs")
     monkeypatch.delitem(web_app.app.config, "DEFAULT_LIMIT_SPLATS", raising=False)
     monkeypatch.delitem(web_app.app.config, "DEFAULT_MAX_SPLATS", raising=False)
+    monkeypatch.delitem(web_app.app.config, "DEFAULT_SHARP_SIZE", raising=False)
     return web_app.app.test_client()
 
 
@@ -50,13 +51,17 @@ class FakeSharp:
     def __init__(self, monkeypatch: pytest.MonkeyPatch, splat_count: int = 40) -> None:
         self.splat_count = splat_count
         self.predict_calls = 0
+        self.sizes: list[int] = []
 
         io_mod = types.ModuleType("sharp.utils.io")
         io_mod.get_supported_image_extensions = lambda: [".jpg", ".jpeg", ".png"]
         io_mod.load_rgb = lambda path: (np.zeros((48, 64, 3), dtype="f4"), None, 50.0)
 
-        def predict_image(predictor: Any, image: Any, f_px: float, device: Any) -> str:
+        def predict_image(
+            predictor: Any, image: Any, f_px: float, device: Any, size: int = 1536
+        ) -> str:
             self.predict_calls += 1
+            self.sizes.append(size)
             return "gaussians"
 
         monkeypatch.setattr(sharp_post, "predict_image", predict_image)
@@ -663,3 +668,94 @@ def test_model_delete_conflict_is_409(client, manager: FakeModelManager) -> None
     resp = client.post("/api/model/delete")
     assert resp.status_code == 409
     assert resp.get_json() == {"error": "Cannot delete SHARP model while inference is running"}
+
+
+# --- SHARP size -------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (None, (1536, None)),
+        ("", (1536, None)),
+        ("1536", (1536, None)),
+        (" 2688 ", (2688, None)),
+        ("2112", (1536, "sharp_size must be 1536 or 2688")),
+        ("big", (1536, "sharp_size must be 1536 or 2688")),
+    ],
+)
+def test_parse_sharp_size_form(client, value: str | None, expected: tuple) -> None:
+    data = {} if value is None else {"sharp_size": value}
+    with web_app.app.test_request_context("/transform", method="POST", data=data):
+        assert web_app._parse_sharp_size_form() == expected
+
+
+@pytest.mark.parametrize(("default", "expected"), [(2688, 2688), (2112, 1536), (1000, 1536), ("2688", 1536)])
+def test_parse_sharp_size_falls_back_to_batch_window_default(
+    client, monkeypatch: pytest.MonkeyPatch, default: object, expected: int
+) -> None:
+    monkeypatch.setitem(web_app.app.config, "DEFAULT_SHARP_SIZE", default)
+    with web_app.app.test_request_context("/transform", method="POST", data={}):
+        assert web_app._parse_sharp_size_form() == (expected, None)
+    with web_app.app.test_request_context("/transform", method="POST", data={"sharp_size": "1536"}):
+        assert web_app._parse_sharp_size_form() == (1536, None)
+
+
+def test_transform_runs_sharp_at_the_asked_size(client, fake_sharp: FakeSharp) -> None:
+    resp = client.post(
+        "/transform",
+        data={"file": _image(), "sharp_size": "2688"},
+        content_type="multipart/form-data",
+    )
+    assert resp.status_code == 200
+    assert fake_sharp.sizes == [2688]
+
+
+def test_transform_without_a_size_runs_at_1536(client, fake_sharp: FakeSharp) -> None:
+    resp = client.post("/transform", data={"file": _image()}, content_type="multipart/form-data")
+    assert resp.status_code == 200
+    assert fake_sharp.sizes == [1536]
+
+
+def test_transform_rejects_unknown_size(client, fake_sharp: FakeSharp) -> None:
+    resp = client.post(
+        "/transform",
+        data={"file": _image(), "sharp_size": "4096"},
+        content_type="multipart/form-data",
+    )
+    assert resp.status_code == 400
+    assert resp.get_json() == {"error": "sharp_size must be 1536 or 2688"}
+    assert fake_sharp.predict_calls == 0
+
+
+def test_generate_records_the_size_in_meta_payload_and_scene_list(
+    client, fake_sharp: FakeSharp, tmp_path: Path
+) -> None:
+    resp = client.post(
+        "/api/generate",
+        data={"file": _image(), "sharp_size": "2688", "export_spz": "0"},
+        content_type="multipart/form-data",
+    )
+    assert resp.status_code == 200
+    body = resp.get_json()
+    assert body["sharp_size"] == 2688
+    assert fake_sharp.sizes == [2688]
+    meta = json.loads((tmp_path / "outputs" / body["id"] / "meta.json").read_text())
+    assert meta["sharp_size"] == 2688
+    scenes = client.get("/api/scenes").get_json()
+    assert [s.get("sharp_size") for s in scenes] == [2688]
+
+
+def test_generate_rejects_unknown_size_without_creating_scene(
+    client, fake_sharp: FakeSharp, tmp_path: Path
+) -> None:
+    resp = client.post(
+        "/api/generate",
+        data={"file": _image(), "sharp_size": "1024"},
+        content_type="multipart/form-data",
+    )
+    assert resp.status_code == 400
+    assert resp.get_json() == {"error": "sharp_size must be 1536 or 2688"}
+    assert fake_sharp.predict_calls == 0
+    outputs = tmp_path / "outputs"
+    assert not outputs.exists() or not any(outputs.iterdir())

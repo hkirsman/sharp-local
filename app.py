@@ -44,6 +44,7 @@ from sharp_local_batch.core import (
     count_ply_vertices,
     DECIMATION_METHODS,
     DEFAULT_DECIMATION_METHOD,
+    DEFAULT_SHARP_SIZE,
     decimate_ply,
     ensure_sharp_imports,
     export_ply_to_spz,
@@ -51,6 +52,7 @@ from sharp_local_batch.core import (
     gpu_turn,
     inference_device,
     predictor_loaded,
+    SHARP_SIZES,
     SPZ_VERSIONS,
 )
 from sharp_local_batch.model_download import (
@@ -254,6 +256,23 @@ def _parse_decimation_method_form() -> tuple[str, Optional[str]]:
     return mode, None
 
 
+def _parse_sharp_size_form() -> tuple[int, Optional[str]]:
+    """``sharp_size`` form field: (size, error message or None).
+
+    One of ``SHARP_SIZES``; anything else is an error rather than a quiet
+    default, since a larger size costs minutes. If the client omits it, fall
+    back to the choice in the batch GUI when it started the HTTP server
+    (``DEFAULT_SHARP_SIZE``), as the splat limit does.
+    """
+    raw = (request.form.get("sharp_size") or "").strip()
+    if not raw:
+        default = app.config.get("DEFAULT_SHARP_SIZE")
+        return (default if default in SHARP_SIZES else DEFAULT_SHARP_SIZE), None
+    if raw not in {str(v) for v in SHARP_SIZES}:
+        return DEFAULT_SHARP_SIZE, "sharp_size must be " + " or ".join(map(str, SHARP_SIZES))
+    return int(raw), None
+
+
 @app.route("/favicon.ico")
 def favicon() -> Any:
     """Serve the packaged favicon (falls back to empty if missing)."""
@@ -424,6 +443,8 @@ def list_scenes() -> Any:
             entry["splat_limit_applied"] = True
         if meta.get("decimate_error"):
             entry["decimate_error"] = meta["decimate_error"]
+        if meta.get("sharp_size") in SHARP_SIZES:
+            entry["sharp_size"] = meta["sharp_size"]
         if "elapsed_seconds" in meta and type(meta["elapsed_seconds"]) in (int, float):
             entry["elapsed_seconds"] = float(meta["elapsed_seconds"])
         if (d / "splat.spz").is_file():
@@ -483,6 +504,9 @@ def generate() -> Any:
     method, decimate_err = _parse_decimation_method_form()
     if decimate_err:
         return jsonify({"error": decimate_err}), 400
+    sharp_size, size_err = _parse_sharp_size_form()
+    if size_err:
+        return jsonify({"error": size_err}), 400
     do_spz = _parse_export_spz_form()
     spz_version, spz_version_err = _parse_spz_version_form()
     if spz_version_err:
@@ -505,7 +529,7 @@ def generate() -> Any:
             image, _, f_px = sharp_io.load_rgb(input_path)
             height, width = int(image.shape[0]), int(image.shape[1])
             device = torch.device(device_str)
-            gaussians = predict_image(predictor, image, f_px, device)
+            gaussians = predict_image(predictor, image, f_px, device, sharp_size)
             ply_path = scene_dir / "splat.ply"
             save_ply(gaussians, f_px, (height, width), ply_path)
     except ModelNotReadyError:
@@ -562,6 +586,7 @@ def generate() -> Any:
         "splat_count": splat_count,
         "splat_count_full": splat_count_full,
         "splat_limit_applied": limit_applied,
+        "sharp_size": sharp_size,
         "elapsed_seconds": elapsed_seconds,
     }
     if decimate_error:
@@ -575,6 +600,7 @@ def generate() -> Any:
         "splat_count": splat_count,
         "splat_count_full": splat_count_full,
         "splat_limit_applied": limit_applied,
+        "sharp_size": sharp_size,
         "elapsed_seconds": elapsed_seconds,
     }
     if decimate_error:
@@ -609,6 +635,10 @@ def transform() -> Any:
     if decimate_err:
         gui_log(f"  Failed - {decimate_err}")
         return jsonify({"error": decimate_err}), 400
+    sharp_size, size_err = _parse_sharp_size_form()
+    if size_err:
+        gui_log(f"  Failed - {size_err}")
+        return jsonify({"error": size_err}), 400
     spz_version, spz_version_err = _parse_spz_version_form()
     if spz_version_err:
         gui_log(f"  Failed - {spz_version_err}")
@@ -653,8 +683,9 @@ def transform() -> Any:
                 image, _, f_px = sharp_io.load_rgb(input_path)
                 height, width = int(image.shape[0]), int(image.shape[1])
                 device = torch.device(device_str)
-                gui_log(f"  Running SHARP ({width}x{height}, {device_str})…")
-                gaussians = predict_image(predictor, image, f_px, device)
+                size_note = f", size {sharp_size}" if sharp_size != DEFAULT_SHARP_SIZE else ""
+                gui_log(f"  Running SHARP ({width}x{height}, {device_str}{size_note})…")
+                gaussians = predict_image(predictor, image, f_px, device, sharp_size)
                 save_ply(gaussians, f_px, (height, width), ply_path)
         except ModelNotReadyError:
             gui_log("  Failed - SHARP model not ready")

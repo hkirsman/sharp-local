@@ -79,6 +79,17 @@
               <img id="previewImg" class="preview-img hidden" alt="" />
             </div>
           </div>
+          <div class="splat-limit-row" role="group" aria-label="SHARP size">
+            <label class="splat-limit-check" for="sharpSizeSelect">SHARP size</label>
+            <select
+              id="sharpSizeSelect"
+              class="splat-limit-input"
+              title="The size SHARP squeezes each photo to before it makes the splat. A larger size gives more, smaller splats and finer detail: 1.18 million at 1536, 3.61 million at 2688. SHARP takes about 5 times as long.&#10;2688 is larger than the size SHARP was trained at.&#10;With Limit splat count on, much of the extra detail is removed again. At 2688, choose the Fast method: Uniform and Adaptive failed to reduce 3.6 million splats on a 36 GB Mac."
+            >
+              <option value="1536" selected>1536 - standard</option>
+              <option value="2688">2688 - finer, about 5x slower</option>
+            </select>
+          </div>
           <div class="splat-limit-row" role="group" aria-label="Splat count limit">
             <label class="splat-limit-check">
               <input type="checkbox" id="limitSplatsCheck" />

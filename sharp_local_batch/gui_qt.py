@@ -40,6 +40,7 @@ from sharp_local_batch.gui_settings import (
 )
 from sharp_local_batch.core import (
     DEFAULT_DECIMATION_METHOD,
+    DEFAULT_SHARP_SIZE,
     DEFAULT_SPZ_VERSION,
     PHOTOS_LIBRARY_MIRROR_HELP,
     SPZ_VERSIONS,
@@ -55,9 +56,13 @@ from sharp_local_batch.gui_text import (
     METHOD_LABELS,
     METHOD_TOOLTIP,
     SPZ_ONLY_LABEL,
+    SIZE_LABELS,
+    SIZE_TOOLTIP,
     SPZ_ONLY_TOOLTIP,
     method_for_label,
     method_label,
+    size_for_label,
+    size_label,
 )
 from sharp_local_batch.network import server_status
 
@@ -99,6 +104,7 @@ class SharpBatchQtWindow(QMainWindow):
         self._snap_lim = False
         self._snap_max: int | None = None
         self._snap_method = DEFAULT_DECIMATION_METHOD
+        self._snap_sharp_size = DEFAULT_SHARP_SIZE
         self._snap_skip = True
         self._snap_spz = True
         self._snap_spz_only = False
@@ -224,6 +230,18 @@ class SharpBatchQtWindow(QMainWindow):
         photos_row.addWidget(self._force_all_chk)
         photos_row.addStretch()
         layout.addLayout(photos_row)
+
+        layout.addSpacing(_GROUP_GAP)
+        size_row = QHBoxLayout()
+        size_label = QLabel("SHARP size")
+        size_label.setToolTip(SIZE_TOOLTIP)
+        size_row.addWidget(size_label)
+        self._size_combo = QComboBox()
+        self._size_combo.addItems(list(SIZE_LABELS))
+        self._size_combo.setToolTip(SIZE_TOOLTIP)
+        size_row.addWidget(self._size_combo)
+        size_row.addStretch()
+        layout.addLayout(size_row)
 
         layout.addSpacing(_GROUP_GAP)
         self._limit_chk = QCheckBox("Limit splat count")
@@ -411,6 +429,7 @@ class SharpBatchQtWindow(QMainWindow):
             "limit_splats": self._limit_chk.isChecked(),
             "max_splats": self._max_edit.text().strip() or "500000",
             "decimation_method": self._decimation_method(),
+            "sharp_size": self._sharp_size(),
             "export_spz": self._spz_chk.isChecked(),
             "spz_version": self._spz_version(),
             "spz_only": self._spz_only_chk.isChecked(),
@@ -441,6 +460,7 @@ class SharpBatchQtWindow(QMainWindow):
         self._max_edit.setText(str(d.get("max_splats", "500000")))
         method = str(d.get("decimation_method", DEFAULT_DECIMATION_METHOD))
         self._method_combo.setCurrentText(method_label(method))
+        self._size_combo.setCurrentText(size_label(d.get("sharp_size", DEFAULT_SHARP_SIZE)))
         self._spz_chk.setChecked(bool(d.get("export_spz", True)))
         version = d.get("spz_version", DEFAULT_SPZ_VERSION)
         self._spz_version_combo.setCurrentIndex(
@@ -501,6 +521,9 @@ class SharpBatchQtWindow(QMainWindow):
 
     def _spz_version(self) -> int:
         return SPZ_VERSIONS[self._spz_version_combo.currentIndex()]
+
+    def _sharp_size(self) -> int:
+        return size_for_label(self._size_combo.currentText())
 
     @Slot(bool)
     def _on_spz_only_toggled(self, checked: bool) -> None:
@@ -592,6 +615,7 @@ class SharpBatchQtWindow(QMainWindow):
             self._snap_lim = bool(lim)
             self._snap_max = mx if lim else None
             self._snap_method = self._decimation_method()
+            self._snap_sharp_size = self._sharp_size()
             self._snap_skip = skip
             self._snap_spz = spz
             self._snap_spz_only = spz_only
@@ -996,6 +1020,7 @@ class SharpBatchQtWindow(QMainWindow):
         app.config["DEFAULT_LIMIT_SPLATS"] = limit_default
         app.config["DEFAULT_MAX_SPLATS"] = max_s
         app.config["DEFAULT_DECIMATION_METHOD"] = method_default
+        app.config["DEFAULT_SHARP_SIZE"] = self._sharp_size()
         try:
             httpd = create_wsgi_server(host, port)
         except OSError as exc:
@@ -1157,6 +1182,7 @@ class SharpBatchQtWindow(QMainWindow):
                 lim = self._snap_lim
                 max_s = self._snap_max
                 method = self._snap_method
+                sharp_size = self._snap_sharp_size
                 skip = self._snap_skip
                 spz = self._snap_spz
                 spz_only = self._snap_spz_only
@@ -1187,6 +1213,7 @@ class SharpBatchQtWindow(QMainWindow):
                 limit_splats=lim,
                 max_splats=max_s if lim else None,
                 decimation_method=method,
+                sharp_size=sharp_size,
                 ply_output_path=ply_target,
                 export_spz=spz,
                 spz_only=spz_only,
