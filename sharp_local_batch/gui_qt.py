@@ -279,7 +279,7 @@ class SharpBatchQtWindow(QMainWindow):
         self._spz_version_combo.setCurrentIndex(SPZ_VERSIONS.index(DEFAULT_SPZ_VERSION))
         self._spz_version_combo.setToolTip(
             "SPZ format version. 3 is the default. 2 is for viewers that read only "
-            "version 2, such as the Meta Spatial SDK on Quest. Version 4, the newest, "
+            "version 2, such as the Meta Spatial SDK. Version 4, the newest, "
             "is not offered yet.\n"
             "A .spz in the other version is written again; when its PLY was "
             "removed, it is rewritten from the .spz itself, with no new render."
