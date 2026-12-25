@@ -208,6 +208,22 @@ python -m pytest
 GitHub Actions runs the same suite on macOS for every pull request
 (`.github/workflows/tests.yml`).
 
+## License
+
+Sharp Local's own code is under the [MIT License](LICENSE). These parts keep
+their own terms:
+
+- **The SHARP model** you download: Apple's
+  [LICENSE_MODEL](https://github.com/apple/ml-sharp/blob/main/LICENSE_MODEL)
+  allows it to be used for non-commercial research only. Read it before you
+  make splats for anything else.
+- **Apple's ml-sharp code** (the `ml-sharp` submodule), and the parts of
+  `sharp_local_batch/sharp_post.py` adapted from it: Apple's
+  [LICENSE](https://github.com/apple/ml-sharp/blob/main/LICENSE).
+- **The `splat-transform` helpers** in `vendor/splat-transform/`: built from
+  PlayCanvas's [splat-transform](https://github.com/playcanvas/splat-transform),
+  under its own license.
+
 ## References
 
 - [ml-sharp](https://github.com/apple/ml-sharp) · [paper](https://arxiv.org/abs/2512.10685)

@@ -1,8 +1,9 @@
 """Faster copies of two ml-sharp post-processing steps, with the same output.
 
 Adapted from Apple's ml-sharp (``sharp.cli.predict.predict_image`` and
-``sharp.utils.gaussians``; see ``ml-sharp/LICENSE``). At ml-sharp's own size,
-two steps change and nothing else:
+``sharp.utils.gaussians``), Copyright (C) 2025 Apple Inc. The adapted parts stay
+under ``ml-sharp/LICENSE``, not this repository's MIT license. At ml-sharp's own
+size, two steps change and nothing else:
 
 - ``save_ply`` turned 1.18M rows into Python tuples one at a time (0.87 s of
   its 0.97 s on an M4). A structured view of the same float32 array gives

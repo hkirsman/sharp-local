@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- An MIT license for Sharp Local's own code. The SHARP model and the code
+  adapted from Apple's ml-sharp keep Apple's terms; see **License** in the
+  README.
 - **SHARP size** in SharpBatch, SharpWeb, the command line (`--sharp-size`)
   and the HTTP API (`sharp_size`): 1536 (the default, as before) or 2688.
   2688 gives 3.61 million splats instead of 1.18 million and finer detail, but
