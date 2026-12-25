@@ -579,6 +579,8 @@ const DROP_PROMPT = dropText.textContent;
 function setPreviewFile(file) {
   currentFile = file;
   dropText.textContent = DROP_PROMPT;
+  // Screen readers cannot see the photo, so the button also says its file name.
+  dropZone.setAttribute("aria-label", file ? `${file.name}. ${DROP_PROMPT}` : DROP_PROMPT);
   if (!file) {
     previewImg.classList.add("hidden");
     dropZone.classList.remove("has-preview");
