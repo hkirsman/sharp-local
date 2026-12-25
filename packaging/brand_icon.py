@@ -1,11 +1,12 @@
-"""Generate Sharp Local app icons and the web page's favicons.
+"""Generate Sharp Local app icons and favicons: the box on a dark tile.
 
-App icons: packaging/sharp-local.icns (macOS) and packaging/sharp-local.ico
-(Windows), from packaging/icon.svg.
-Favicons: static/favicon*, from the box in the page heading (``.brand-mark`` in
+The mark as a vector: packaging/icon.svg (the same box as ``.brand-mark`` in
 static/index.html).
+Outputs: packaging/sharp-local.icns (macOS), packaging/sharp-local.ico (Windows),
+and favicons under static/.
 
-Edit the mark, then re-run this script (or rebuild) to refresh the files.
+Drawn with Pillow (no Qt, no SVG reader) so builds work headless: when the mark
+changes, edit the SVG and the shapes below, then re-run this script (or rebuild).
 """
 
 from __future__ import annotations
@@ -20,27 +21,8 @@ from PIL import Image, ImageDraw
 
 _PACKAGING = Path(__file__).resolve().parent
 _REPO = _PACKAGING.parent
-_SVG = _PACKAGING / "icon.svg"
 
-# Matches packaging/icon.svg path (viewBox 0 0 16 16), fill #3399FF.
-_ICON_PATH: tuple[tuple[float, float], ...] = (
-    (13, 2),
-    (3, 2),
-    (3, 8),
-    (10, 8),
-    (10, 11),
-    (3, 11),
-    (3, 14),
-    (13, 14),
-    (13, 8),
-    (6, 8),
-    (6, 5),
-    (13, 5),
-)
-_ICON_COLOR = (0x33, 0x99, 0xFF, 255)
-_VIEWBOX = 16.0
-
-# The page heading's box, in its viewBox of 40, and its colors in style.css.
+# Matches packaging/icon.svg: lines in its viewBox of 40, and its colors.
 _BOX_LINES: tuple[tuple[tuple[float, float], ...], ...] = (
     ((20, 8), (30, 14), (30, 26), (20, 32), (10, 26), (10, 14), (20, 8)),
     ((10, 14), (20, 20), (30, 14)),
@@ -51,6 +33,9 @@ _BOX_COLOR = (0xF3, 0xBB, 0x59, 255)
 _TILE_COLOR = (0x2A, 0x23, 0x19, 255)
 
 _FAVICON_SIZES: tuple[int, ...] = (16, 32, 48)
+
+# macOS icons keep a clear margin around the tile: 824 of 1024 px.
+_MAC_TILE = 824 / 1024
 
 _ICO_SIZES: tuple[int, ...] = (16, 24, 32, 48, 64, 128, 256)
 
@@ -68,82 +53,25 @@ _ICNS_LAYERS: tuple[tuple[str, int], ...] = (
 )
 
 
-def render_icon(size: int) -> Image.Image:
-    """Rasterize the blocky S from packaging/icon.svg at ``size``×``size``.
+def render_icon(size: int, *, tile: float = 1.0) -> Image.Image:
+    """Draw the box on its dark tile at ``size`` x ``size``.
 
-    Drawn with Pillow (no Qt) so builds work headless. Keep ``_ICON_PATH`` in
-    sync with the SVG path when the mark changes.
+    ``tile`` is the share of the width the tile fills. Lines never get thinner
+    than 1.3 px, and the smallest sizes leave out the tape, which has no room
+    there.
     """
-    if not _SVG.is_file():
-        raise FileNotFoundError(f"Missing icon source: {_SVG}")
-
-    # Supersample then downscale for cleaner edges at large sizes.
-    supersample = 4 if size >= 32 else 1
-    render_size = size * supersample
-    scale = render_size / _VIEWBOX
-    img = Image.new("RGBA", (render_size, render_size), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(img)
-    points = [(x * scale, y * scale) for x, y in _ICON_PATH]
-    draw.polygon(points, fill=_ICON_COLOR)
-    if supersample > 1:
-        img = img.resize((size, size), Image.Resampling.BOX)
-    return img
-
-
-def write_icns(path: Path) -> None:
-    """Write a macOS .icns file (Pillow first, iconutil fallback)."""
-    if sys.platform != "darwin":
-        raise RuntimeError("write_icns requires macOS")
-
-    path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        render_icon(1024).save(path, format="ICNS")
-        return
-    except Exception as exc:
-        print(f"Pillow ICNS write failed ({exc}); falling back to iconutil", file=sys.stderr)
-
-    iconset = path.with_suffix(".iconset")
-    if iconset.exists():
-        shutil.rmtree(iconset)
-    iconset.mkdir()
-    try:
-        for name, layer_size in _ICNS_LAYERS:
-            render_icon(layer_size).save(iconset / name, format="PNG")
-        subprocess.run(
-            ["iconutil", "-c", "icns", str(iconset), "-o", str(path)],
-            check=True,
-        )
-    finally:
-        shutil.rmtree(iconset, ignore_errors=True)
-
-
-def write_ico(path: Path, sizes: Iterable[int] = _ICO_SIZES) -> None:
-    """Write a multi-resolution Windows .ico file."""
-    size_list = list(sizes)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    largest = max(size_list)
-    render_icon(largest).save(
-        path,
-        format="ICO",
-        sizes=[(s, s) for s in size_list],
-    )
-
-
-def render_favicon(size: int) -> Image.Image:
-    """Draw the page heading's box on its dark tile at ``size`` x ``size``.
-
-    The box fills more of the tile and has heavier lines than in the heading,
-    or it would fade away in a browser tab. The smallest size also leaves out
-    the tape, which has no room there.
-    """
-    supersample = 8
+    supersample = 8 if size <= 256 else 4
     full = size * supersample
+    side = full * tile
+    edge = (full - side) / 2
     img = Image.new("RGBA", (full, full), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
-    draw.rounded_rectangle((0, 0, full - 1, full - 1), radius=full * 0.2, fill=_TILE_COLOR)
+    draw.rounded_rectangle(
+        (edge, edge, full - edge - 1, full - edge - 1), radius=side * 0.2, fill=_TILE_COLOR
+    )
 
-    scale = full * 0.74 / 24  # the box is 24 units tall
-    width = max(1.3, size * 0.06) * supersample
+    scale = side * 0.74 / 24  # the box is 24 units tall
+    width = max(1.3 * supersample, side * 0.06)
     lines = _BOX_LINES if size < 32 else (*_BOX_LINES, _BOX_TAPE)
     for line in lines:
         points = [(full / 2 + (x - 20) * scale, full / 2 + (y - 20) * scale) for x, y in line]
@@ -154,19 +82,54 @@ def render_favicon(size: int) -> Image.Image:
     return img.resize((size, size), Image.Resampling.BOX)
 
 
+def write_icns(path: Path) -> None:
+    """Write a macOS .icns file (Pillow first, iconutil fallback)."""
+    if sys.platform != "darwin":
+        raise RuntimeError("write_icns requires macOS")
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        # Each size is drawn on its own, not scaled down from the largest.
+        layers = {size: render_icon(size, tile=_MAC_TILE) for _, size in _ICNS_LAYERS}
+        largest = layers.pop(1024)
+        largest.save(path, format="ICNS", append_images=list(layers.values()))
+        return
+    except Exception as exc:
+        print(f"Pillow ICNS write failed ({exc}); falling back to iconutil", file=sys.stderr)
+
+    iconset = path.with_suffix(".iconset")
+    if iconset.exists():
+        shutil.rmtree(iconset)
+    iconset.mkdir()
+    try:
+        for name, layer_size in _ICNS_LAYERS:
+            render_icon(layer_size, tile=_MAC_TILE).save(iconset / name, format="PNG")
+        subprocess.run(
+            ["iconutil", "-c", "icns", str(iconset), "-o", str(path)],
+            check=True,
+        )
+    finally:
+        shutil.rmtree(iconset, ignore_errors=True)
+
+
+def write_ico(path: Path, sizes: Iterable[int] = _ICO_SIZES) -> None:
+    """Write a multi-resolution Windows .ico file, each size drawn on its own."""
+    icons = [render_icon(size) for size in sorted(sizes)]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    icons[-1].save(
+        path,
+        format="ICO",
+        sizes=[icon.size for icon in icons],
+        append_images=icons[:-1],
+    )
+
+
 def write_favicons(static_dir: Path) -> None:
     """Write small favicons for the Flask web UI."""
     static_dir.mkdir(parents=True, exist_ok=True)
-    icons = {size: render_favicon(size) for size in _FAVICON_SIZES}
-    icons[32].save(static_dir / "favicon-32x32.png", format="PNG")
-    icons[16].save(static_dir / "favicon-16x16.png", format="PNG")
-    # Each size is drawn on its own, not scaled down from the largest.
-    icons[48].save(
-        static_dir / "favicon.ico",
-        format="ICO",
-        sizes=[(size, size) for size in _FAVICON_SIZES],
-        append_images=[icons[16], icons[32]],
-    )
+    render_icon(32).save(static_dir / "favicon-32x32.png", format="PNG")
+    render_icon(16).save(static_dir / "favicon-16x16.png", format="PNG")
+    write_ico(static_dir / "favicon.ico", sizes=_FAVICON_SIZES)
 
 
 if __name__ == "__main__":

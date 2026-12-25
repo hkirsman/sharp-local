@@ -23,8 +23,8 @@ All notable changes to this project will be documented in this file.
 - SharpWeb has a new look. The 3D view takes most of the window, **Generate**
   sits right under the photo, and the settings are grouped below it. A spinner
   shows in the 3D view while a splat is made. A photo the browser cannot show,
-  such as HEIC in most browsers, is listed by its file name. The browser tab
-  shows the new logo.
+  such as HEIC in most browsers, is listed by its file name.
+- New logo, a box on a dark tile, for SharpBatch, SharpWeb and the browser tab.
 - The **Method** menu says what each method is for, the default first:
   **Uniform - recommended**, **Adaptive - slower, fewer holes** and **Fast -
   quickest, for browsing**. Fast is no longer marked experimental. The help no
