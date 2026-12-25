@@ -3,10 +3,12 @@ import * as GaussianSplats3D from "https://unpkg.com/@mkkellogg/gaussian-splats-
 
 const dropZone = document.getElementById("dropZone");
 const fileInput = document.getElementById("fileInput");
+const dropText = document.getElementById("dropText");
 const previewImg = document.getElementById("previewImg");
 const btnGenerate = document.getElementById("btnGenerate");
 const statusWrap = document.getElementById("statusWrap");
 const statusBar = document.getElementById("statusBar");
+const viewerShell = document.querySelector(".viewer-shell");
 const viewerHost = document.getElementById("viewerHost");
 const viewerPlaceholder = document.getElementById("viewerPlaceholder");
 const sceneSelect = document.getElementById("sceneSelect");
@@ -102,9 +104,17 @@ function syncGenerateEnabled() {
   btnGenerate.disabled = !ready;
 }
 
+/** While a splat is made, a spinner takes the place of the viewer's empty state. */
+function setGenerating(on) {
+  generateInFlight = on;
+  viewerShell.classList.toggle("is-generating", on);
+}
+
 function syncModelGate(state) {
   const blocked = state !== "ready";
   document.body.classList.toggle("model-gate-active", blocked);
+  document.querySelector(".page-header").inert = blocked;
+  document.querySelector(".layout").inert = blocked;
   if (!modelGateOverlay) return;
   modelGateOverlay.hidden = !blocked;
   modelGateOverlay.setAttribute("aria-hidden", blocked ? "false" : "true");
@@ -366,7 +376,7 @@ function setSplatInfoFromApi(data) {
     Boolean(data.splat_limit_applied)
   );
   if (data.decimate_error) {
-    text += ` — ${data.decimate_error}`;
+    text += ` - ${data.decimate_error}`;
   }
   text += sharpSizeNote(data.sharp_size);
   if (data.elapsed_seconds != null && Number.isFinite(Number(data.elapsed_seconds))) {
@@ -378,9 +388,9 @@ function setSplatInfoFromApi(data) {
     const dl = document.createElement("a");
     dl.href = data.spz_url;
     dl.download = "";
-    dl.textContent = " (download .spz)";
+    dl.textContent = "(download .spz)";
     dl.className = "spz-link";
-    splatInfo.appendChild(dl);
+    splatInfo.append(" ", dl);
   }
 }
 
@@ -388,12 +398,12 @@ function setSplatInfoFromSelect() {
   if (!splatInfo) return;
   const opt = sceneSelect.selectedOptions[0];
   if (!opt || !opt.value) {
-    splatInfo.textContent = "Splats: —";
+    splatInfo.textContent = "Splats: -";
     return;
   }
   const c = opt.dataset.splatCount;
   if (c === undefined || c === "") {
-    splatInfo.textContent = "Splats: —";
+    splatInfo.textContent = "Splats: -";
     return;
   }
   let text = formatSplatLine(
@@ -402,7 +412,7 @@ function setSplatInfoFromSelect() {
     opt.dataset.splatLimited === "1"
   );
   if (opt.dataset.decimateError) {
-    text += ` — ${opt.dataset.decimateError}`;
+    text += ` - ${opt.dataset.decimateError}`;
   }
   text += sharpSizeNote(opt.dataset.sharpSize);
   if (opt.dataset.elapsedSeconds) {
@@ -417,9 +427,9 @@ function setSplatInfoFromSelect() {
     const dl = document.createElement("a");
     dl.href = opt.dataset.spzUrl;
     dl.download = "";
-    dl.textContent = " (download .spz)";
+    dl.textContent = "(download .spz)";
     dl.className = "spz-link";
-    splatInfo.appendChild(dl);
+    splatInfo.append(" ", dl);
   }
 }
 
@@ -564,8 +574,13 @@ splatScale.addEventListener("input", () => {
   }
 });
 
+const DROP_PROMPT = dropText.textContent;
+
 function setPreviewFile(file) {
   currentFile = file;
+  dropText.textContent = DROP_PROMPT;
+  // Screen readers cannot see the photo, so the button also says its file name.
+  dropZone.setAttribute("aria-label", file ? `${file.name}. ${DROP_PROMPT}` : DROP_PROMPT);
   if (!file) {
     previewImg.classList.add("hidden");
     dropZone.classList.remove("has-preview");
@@ -575,13 +590,25 @@ function setPreviewFile(file) {
   }
   const r = new FileReader();
   r.onload = () => {
+    if (currentFile !== file) return;
     previewImg.src = /** @type {string} */ (r.result);
-    previewImg.classList.remove("hidden");
-    dropZone.classList.add("has-preview");
   };
   r.readAsDataURL(file);
   syncGenerateEnabled();
 }
+
+previewImg.addEventListener("load", () => {
+  previewImg.classList.remove("hidden");
+  dropZone.classList.add("has-preview");
+});
+// The browser cannot show every photo SHARP can read (HEIC in most browsers):
+// name the file instead.
+previewImg.addEventListener("error", () => {
+  if (!currentFile) return;
+  dropText.textContent = currentFile.name;
+  previewImg.classList.add("hidden");
+  dropZone.classList.remove("has-preview");
+});
 
 dropZone.addEventListener("click", () => fileInput.click());
 
@@ -642,7 +669,7 @@ btnGenerate.addEventListener("click", async () => {
   fd.append("export_spz", exportSpzCheck.checked ? "1" : "0");
   if (exportSpzCheck.checked) fd.append("spz_version", spzVersionSelect?.value || "3");
   setStatus("Generating…", "working");
-  generateInFlight = true;
+  setGenerating(true);
   syncGenerateEnabled();
   try {
     const res = await fetch("/api/generate", { method: "POST", body: fd });
@@ -658,20 +685,22 @@ btnGenerate.addEventListener("click", async () => {
           data.log_url || null
         );
       }
-      generateInFlight = false;
+      setGenerating(false);
       syncGenerateEnabled();
       return;
     }
-    setStatus("Ready");
-    setSplatInfoFromApi(data);
+    viewerShell.classList.remove("is-generating"); // the viewer shows its own progress
     await loadSplatUrl(data.ply_url);
+    setSplatInfoFromApi(data);
+    setStatus("Ready");
     await refreshScenes(data.id);
-    generateInFlight = false;
+    setGenerating(false);
     syncGenerateEnabled();
   } catch (err) {
     console.error(err);
+    if (!viewer) splatInfo.textContent = "Splats: -";
     setStatus("Network error", "error");
-    generateInFlight = false;
+    setGenerating(false);
     syncGenerateEnabled();
   }
 });
@@ -679,7 +708,7 @@ btnGenerate.addEventListener("click", async () => {
 sceneSelect.addEventListener("change", async () => {
   const id = sceneSelect.value;
   if (!id) {
-    if (splatInfo) splatInfo.textContent = "Splats: —";
+    if (splatInfo) splatInfo.textContent = "Splats: -";
     return;
   }
   setSplatInfoFromSelect();
@@ -690,12 +719,13 @@ sceneSelect.addEventListener("change", async () => {
     setSplatInfoFromSelect();
   } catch (err) {
     console.error(err);
+    splatInfo.textContent = "Splats: -";
     setStatus("Failed to load scene", "error");
   }
 });
 
 btnFullscreen.addEventListener("click", () => {
-  const el = document.querySelector(".viewer-shell");
+  const el = viewerShell;
   if (!el) return;
   if (document.fullscreenElement) {
     document.exitFullscreen();

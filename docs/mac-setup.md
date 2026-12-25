@@ -72,8 +72,8 @@ Requires the vendored `splat-transform` helper for the current platform
 run `./packaging/compile-splat-transform.sh` (needs Bun + npm) once, then
 rebuild the apps. That helper script is **not** part of every app build.
 
-App icon source of truth: `packaging/icon.svg`. Re-run
-`python packaging/brand_icon.py` after editing the SVG.
+App icon: `packaging/icon.svg`. `packaging/brand_icon.py` draws the same shapes;
+after editing the SVG, update them there and run `python packaging/brand_icon.py`.
 
 ## Build standalone batch bundle
 

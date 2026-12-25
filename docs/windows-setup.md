@@ -62,8 +62,9 @@ Requires the vendored Windows `splat-transform` helper
 on a Mac (or any machine with Bun) via `packaging/compile-splat-transform.sh`
 when bumping the pin - that step is not part of every Windows app build.
 
-App icon source of truth: `packaging\icon.svg`. After editing it, run
-`python packaging\brand_icon.py` (or just rebuild).
+App icon: `packaging\icon.svg`. `packaging\brand_icon.py` draws the same shapes;
+after editing the SVG, update them there and run `python packaging\brand_icon.py`
+(or just rebuild).
 
 ## Build standalone batch `.exe`
 
