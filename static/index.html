@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
   <head>
-    <!-- Title and main heading are filled by Flask from sharp_local_batch._version -->
+    <!-- Title and version are filled by Flask from sharp_local_batch._version -->
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>__SHARP_LOCAL_WEB_TITLE__</title>
@@ -18,153 +18,177 @@
     </script>
   </head>
   <body class="model-gate-active">
-    <div id="modelBanner" class="model-banner" role="status" aria-live="polite" hidden>
-      <div class="model-banner-inner">
-        <div class="model-banner-copy">
-          <p id="modelBannerMessage" class="model-banner-message"></p>
-          <div id="modelBannerProgressWrap" class="model-banner-progress-wrap hidden">
-            <div class="model-banner-progress-track" aria-hidden="true">
-              <div id="modelBannerProgressBar" class="model-banner-progress-bar" style="width:0%"></div>
+    <div class="masthead">
+      <div id="modelBanner" class="model-banner" role="status" aria-live="polite" hidden>
+        <div class="model-banner-inner">
+          <div class="model-banner-copy">
+            <p id="modelBannerMessage" class="model-banner-message"></p>
+            <div id="modelBannerProgressWrap" class="model-banner-progress-wrap hidden">
+              <div class="model-banner-progress-track" aria-hidden="true">
+                <div id="modelBannerProgressBar" class="model-banner-progress-bar" style="width:0%"></div>
+              </div>
+              <span id="modelBannerProgressLabel" class="model-banner-progress-label"></span>
             </div>
-            <span id="modelBannerProgressLabel" class="model-banner-progress-label"></span>
+          </div>
+          <div class="model-banner-actions">
+            <button type="button" class="btn btn-secondary btn-banner" id="btnModelDownload" hidden>
+              Download
+            </button>
+            <button type="button" class="btn btn-secondary btn-banner" id="btnModelCancel" hidden title="Stop the download. Progress is discarded.">
+              Cancel
+            </button>
+            <button type="button" class="btn btn-secondary btn-banner" id="btnModelRemove" hidden>
+              Remove
+            </button>
           </div>
         </div>
-        <div class="model-banner-actions">
-          <button type="button" class="btn btn-primary btn-banner" id="btnModelDownload" hidden>
-            Download
-          </button>
-          <button type="button" class="btn btn-secondary btn-banner" id="btnModelCancel" hidden title="Stop the download. Progress is discarded.">
-            Cancel
-          </button>
-          <button type="button" class="btn btn-secondary btn-banner" id="btnModelRemove" hidden>
-            Remove
-          </button>
-        </div>
       </div>
+
+      <header class="page-header" inert>
+        <svg class="brand-mark" width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+          <path d="m20 8 10 6v12l-10 6-10-6V14l10-6Z M10 14l10 6 10-6 M20 20v12 M15 11l10 6v6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <div class="brand-copy">
+          <h1 class="title">Sharp Local <span class="version">web __SHARP_LOCAL_VERSION__</span></h1>
+          <p class="subtitle">
+            Transform images into 3D
+            <a href="https://en.wikipedia.org/wiki/Gaussian_splatting" target="_blank" rel="noopener"
+              >Gaussian splats</a
+            >
+            using
+            <a href="https://github.com/apple/ml-sharp" target="_blank" rel="noopener">Apple SHARP</a>.
+          </p>
+        </div>
+      </header>
     </div>
 
     <div class="app-shell" id="appShell">
-      <div
-        id="modelGateOverlay"
-        class="model-gate-overlay"
-        aria-hidden="false"
-      >
+      <div id="modelGateOverlay" class="model-gate-overlay" aria-hidden="false">
         <p class="model-gate-hint">Loading…</p>
       </div>
 
-      <header class="page-header">
-        <h1 class="title">__SHARP_LOCAL_WEB_TITLE__</h1>
-        <p class="subtitle">
-          Transform images into 3D
-          <a href="https://en.wikipedia.org/wiki/Gaussian_splatting" target="_blank" rel="noopener"
-            >Gaussian splats</a
-          >
-          using
-          <a href="https://github.com/apple/ml-sharp" target="_blank" rel="noopener">Apple SHARP</a>.
-        </p>
-      </header>
-
-      <main class="layout">
+      <main class="layout" inert>
         <section class="panel panel-input" aria-label="Input">
-          <div class="drop-zone" id="dropZone">
+          <div class="photo-actions">
             <input type="file" id="fileInput" accept="image/*,.heic,.heif" hidden />
-            <div class="drop-zone-inner" id="dropInner">
-              <span class="drop-icon" aria-hidden="true">
-                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25">
-                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-                  <circle cx="12" cy="13" r="4" />
-                </svg>
+            <button type="button" class="drop-zone" id="dropZone" aria-label="Drop images here or click to browse.">
+              <span class="drop-zone-inner" id="dropInner">
+                <span class="drop-icon" aria-hidden="true">
+                  <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25">
+                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                    <circle cx="12" cy="13" r="4" />
+                  </svg>
+                </span>
+                <span class="drop-text" id="dropText">Drop images here or click to browse.</span>
+                <img id="previewImg" class="preview-img hidden" alt="" />
               </span>
-              <p class="drop-text">Drop images here or click to browse.</p>
-              <img id="previewImg" class="preview-img hidden" alt="" />
+            </button>
+            <button type="button" class="btn btn-primary" id="btnGenerate" disabled>
+              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.5c.8 4.6 2.9 6.7 7.5 7.5-4.6.8-6.7 2.9-7.5 7.5-.8-4.6-2.9-6.7-7.5-7.5 4.6-.8 6.7-2.9 7.5-7.5Z" fill="currentColor"/></svg>
+              Generate
+            </button>
+          </div>
+          <div class="settings">
+            <div class="splat-limit-row" role="group" aria-label="SHARP size">
+              <label class="splat-limit-check" for="sharpSizeSelect">SHARP size</label>
+              <select
+                id="sharpSizeSelect"
+                class="splat-limit-input"
+                title="The size SHARP squeezes each photo to before it makes the splat. A larger size gives more, smaller splats and finer detail: 1.18 million at 1536, 3.61 million at 2688. SHARP takes about 5 times as long.&#10;2688 is larger than the size SHARP was trained at.&#10;With Limit splat count on, much of the extra detail is removed again. At 2688, choose the Fast method: Uniform and Adaptive failed to reduce 3.6 million splats on a 36 GB Mac."
+              >
+                <option value="1536" selected>1536 - standard</option>
+                <option value="2688">2688 - finer, about 5x slower</option>
+              </select>
             </div>
-          </div>
-          <div class="splat-limit-row" role="group" aria-label="SHARP size">
-            <label class="splat-limit-check" for="sharpSizeSelect">SHARP size</label>
-            <select
-              id="sharpSizeSelect"
-              class="splat-limit-input"
-              title="The size SHARP squeezes each photo to before it makes the splat. A larger size gives more, smaller splats and finer detail: 1.18 million at 1536, 3.61 million at 2688. SHARP takes about 5 times as long.&#10;2688 is larger than the size SHARP was trained at.&#10;With Limit splat count on, much of the extra detail is removed again. At 2688, choose the Fast method: Uniform and Adaptive failed to reduce 3.6 million splats on a 36 GB Mac."
-            >
-              <option value="1536" selected>1536 - standard</option>
-              <option value="2688">2688 - finer, about 5x slower</option>
-            </select>
-          </div>
-          <div class="splat-limit-row" role="group" aria-label="Splat count limit">
-            <label class="splat-limit-check">
-              <input type="checkbox" id="limitSplatsCheck" />
-              <span>Limit splat count</span>
-            </label>
-            <input
-              type="number"
-              id="maxSplatsInput"
-              class="splat-limit-input"
-              min="1"
-              max="10000000"
-              value="500000"
-              step="1"
-              disabled
-              aria-label="Maximum splats when limiting"
-            />
-            <select
-              id="decimateSelect"
-              class="splat-limit-input"
-              disabled
-              aria-label="How splats are removed when limiting"
-              title="Uniform (the default): reducing to 700,000 splats takes about 10 s on an M4, and it leaves the least for the viewer to draw.&#10;Adaptive: about 18 s. It keeps more large splats, so it leaves fewer small holes but gives the viewer more to draw.&#10;Fast: the quickest by far, about a second, so good for browsing many photos. Up close it shows a grid pattern, and distant detail is softer. Needs an NVIDIA or Apple silicon GPU and a file straight from SHARP; otherwise Uniform runs instead."
-            >
-              <option value="uniform" selected>Uniform - recommended</option>
-              <option value="adaptive">Adaptive - slower, fewer holes</option>
-              <option value="fast">Fast - quickest, for browsing</option>
-            </select>
-            <label class="splat-limit-check">
-              <input type="checkbox" id="exportSpzCheck" checked />
-              <span>Export SPZ</span>
-            </label>
-            <select
-              id="spzVersionSelect"
-              class="splat-limit-input"
-              aria-label="SPZ format version"
-              title="SPZ format version. 3 is the default. 2 is for viewers that read only version 2, such as the Meta Spatial SDK. Version 4, the newest, is not offered yet."
-            >
-              <option value="3" selected>Version 3</option>
-              <option value="2">Version 2</option>
-            </select>
-          </div>
-          <p class="hint splat-limit-hint">
-            When <strong>Limit splat count</strong> is on, a full-quality PLY is
-            written first, then reduced: Uniform and Adaptive use
-            <a href="https://github.com/playcanvas/splat-transform" target="_blank" rel="noopener"
-              >splat-transform</a
-            >
-            (PlayCanvas), Fast merges neighbouring splats on the GPU.
-          </p>
-          <button type="button" class="btn btn-primary" id="btnGenerate" disabled>Generate</button>
-          <div class="status-wrap" id="statusWrap" role="group" aria-label="Status" aria-busy="false">
-            <div class="status-inner">
-              <span class="status-spinner" aria-hidden="true"></span>
-              <div class="status-bar" id="statusBar" role="status">Ready</div>
+            <div class="splat-limit-row" role="group" aria-label="Splat count limit">
+              <label class="splat-limit-check">
+                <input type="checkbox" id="limitSplatsCheck" />
+                <span>Limit splat count</span>
+              </label>
+              <input
+                type="number"
+                id="maxSplatsInput"
+                class="splat-limit-input"
+                min="1"
+                max="10000000"
+                value="500000"
+                step="1"
+                disabled
+                aria-label="Maximum splats when limiting"
+              />
+              <select
+                id="decimateSelect"
+                class="splat-limit-input"
+                disabled
+                aria-label="How splats are removed when limiting"
+                title="Uniform (the default): reducing to 700,000 splats takes about 10 s on an M4, and it leaves the least for the viewer to draw.&#10;Adaptive: about 18 s. It keeps more large splats, so it leaves fewer small holes but gives the viewer more to draw.&#10;Fast: the quickest by far, about a second, so good for browsing many photos. Up close it shows a grid pattern, and distant detail is softer. Needs an NVIDIA or Apple silicon GPU and a file straight from SHARP; otherwise Uniform runs instead."
+              >
+                <option value="uniform" selected>Uniform - recommended</option>
+                <option value="adaptive">Adaptive - slower, fewer holes</option>
+                <option value="fast">Fast - quickest, for browsing</option>
+              </select>
             </div>
+            <div class="splat-limit-row export-row" role="group" aria-label="Export SPZ">
+              <label class="splat-limit-check">
+                <input type="checkbox" id="exportSpzCheck" checked />
+                <span>Export SPZ</span>
+              </label>
+              <select
+                id="spzVersionSelect"
+                class="splat-limit-input"
+                aria-label="SPZ format version"
+                title="SPZ format version. 3 is the default. 2 is for viewers that read only version 2, such as the Meta Spatial SDK. Version 4, the newest, is not offered yet."
+              >
+                <option value="3" selected>Version 3</option>
+                <option value="2">Version 2</option>
+              </select>
+            </div>
+            <p class="hint splat-limit-hint">
+              When <strong>Limit splat count</strong> is on, a full-quality PLY is
+              written first, then reduced: Uniform and Adaptive use
+              <a href="https://github.com/playcanvas/splat-transform" target="_blank" rel="noopener"
+                >splat-transform</a
+              >
+              (PlayCanvas), Fast merges neighbouring splats on the GPU.
+            </p>
+            <p class="hint local-hint">Inference runs locally via Python (PyTorch). Download Apple SHARP above if prompted.</p>
           </div>
-          <p class="hint">Inference runs locally via Python (PyTorch). Download Apple SHARP above if prompted.</p>
         </section>
 
         <section class="panel panel-output" aria-label="Preview">
+          <div class="viewer-toolbar">
+            <div class="status-wrap" id="statusWrap" role="group" aria-label="Status" aria-busy="false">
+              <div class="status-inner">
+                <span class="status-spinner" aria-hidden="true"></span>
+                <div class="status-bar" id="statusBar" role="status">Ready</div>
+              </div>
+            </div>
+            <div class="viewer-actions">
+              <select id="sceneSelect" class="select" aria-label="Previous scenes">
+                <option value="">Previous scenes…</option>
+              </select>
+              <button type="button" class="btn btn-secondary" id="btnFullscreen">
+                <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M7 3H3v4m10-4h4v4M3 13v4h4m10-4v4h-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                Open Fullscreen
+              </button>
+            </div>
+          </div>
           <div class="viewer-shell">
             <div id="viewerHost" class="viewer-host"></div>
             <div id="viewerPlaceholder" class="viewer-placeholder">
               <span class="spark" aria-hidden="true">✦</span>
               <p>Generate to preview</p>
             </div>
+            <span class="status-spinner viewer-spinner" aria-hidden="true"></span>
           </div>
-          <p class="splat-info" id="splatInfo" aria-live="polite">Splats: —</p>
-          <label class="control-label" for="splatScale">Splat size</label>
-          <input type="range" id="splatScale" class="range" min="0.25" max="3" step="0.05" value="1" disabled />
+          <div class="viewer-readout">
+            <p class="splat-info" id="splatInfo" aria-live="polite">Splats: -</p>
+            <div class="scale-control">
+              <label class="control-label" for="splatScale">Splat size</label>
+              <input type="range" id="splatScale" class="range" min="0.25" max="3" step="0.05" value="1" disabled />
+            </div>
+          </div>
           <p class="hint hint-keys">Drag to orbit · right-drag to pan · scroll to zoom · arrows: ↑ or → forward · ↓ or ← back</p>
-          <select id="sceneSelect" class="select" aria-label="Previous scenes">
-            <option value="">Previous scenes…</option>
-          </select>
-          <button type="button" class="btn btn-secondary" id="btnFullscreen">Open Fullscreen</button>
         </section>
       </main>
     </div>
@@ -191,6 +215,8 @@
             if (data.state === "ready") {
               msg.textContent = "Apple SHARP model ready";
               document.body.classList.remove("model-gate-active");
+              document.querySelector(".page-header").inert = false;
+              document.querySelector(".layout").inert = false;
               if (overlay) {
                 overlay.hidden = true;
                 overlay.setAttribute("aria-hidden", "true");

@@ -257,8 +257,10 @@ def test_api_health(client, manager: FakeModelManager) -> None:
 
 def test_index_has_version_in_title(client) -> None:
     html = client.get("/").get_data(as_text=True)
-    assert f"Sharp Local web {web_app.SHARP_LOCAL_VERSION}" in html
-    assert "__SHARP_LOCAL_WEB_TITLE__" not in html
+    version = web_app.SHARP_LOCAL_VERSION
+    assert f"<title>Sharp Local web {version}</title>" in html
+    assert f'<span class="version">web {version}</span>' in html
+    assert "__SHARP_LOCAL_" not in html
 
 
 # --- model not ready --------------------------------------------------------
