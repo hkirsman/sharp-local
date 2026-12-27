@@ -96,6 +96,15 @@ cp "${OUT_WIN}.tmp" "$OUT_WIN"
 rm -f "${OUT_WIN}.tmp"
 xattr -c "$OUT_WIN" 2>/dev/null || true
 
+echo "Copying license texts..."
+LICENSES="$VENDOR/licenses"
+mkdir -p "$LICENSES"
+cp LICENSE "$LICENSES/splat-transform.txt"
+cp node_modules/@adobe/spz/LICENSE "$LICENSES/spz.txt"
+# Bun's runtime is part of each helper; take the text of the version used.
+curl -fsSL "https://raw.githubusercontent.com/oven-sh/bun/bun-v$(bun --version)/LICENSE.md" \
+  -o "$LICENSES/bun.md"
+
 echo "Smoke-testing macOS binary (--help)..."
 "$OUT_MAC" --help >/dev/null
 

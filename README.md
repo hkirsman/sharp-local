@@ -222,7 +222,8 @@ their own terms:
   [LICENSE](https://github.com/apple/ml-sharp/blob/main/LICENSE).
 - **The `splat-transform` helpers** in `vendor/splat-transform/`: built from
   PlayCanvas's [splat-transform](https://github.com/playcanvas/splat-transform),
-  under its own license.
+  under the MIT License. The license texts of everything inside the helpers are
+  in `vendor/splat-transform/licenses/`.
 
 ## References
 

@@ -41,3 +41,21 @@ def splat_transform_binary(repo: pathlib.Path) -> tuple[str, str]:
             "(requires bun + npm)"
         )
     return (str(src), ".")
+
+
+def license_files(repo: pathlib.Path) -> list[tuple[str, str]]:
+    """Return ``(src_path, dest_dir)`` entries for Analysis.datas, or exit if missing.
+
+    The apps ship ml-sharp's code and the splat-transform helper, whose terms
+    ask for their notices to come along. They end up in ``licenses/``.
+    """
+    sources = {
+        repo / "LICENSE": "licenses",
+        repo / "ml-sharp" / "LICENSE": "licenses/ml-sharp",
+        repo / "ml-sharp" / "ACKNOWLEDGEMENTS": "licenses/ml-sharp",
+        repo / "vendor" / "splat-transform" / "licenses": "licenses/splat-transform",
+    }
+    for src in sources:
+        if not src.exists():
+            raise SystemExit(f"Missing {src}: the apps must include it")
+    return [(str(src), dest) for src, dest in sources.items()]
