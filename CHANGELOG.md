@@ -23,8 +23,8 @@ All notable changes to this project will be documented in this file.
   viewers that read only version 2, such as the Meta Spatial SDK. A
   batch run treats a `.spz` in the other version as out of date; when its PLY
   was removed, the `.spz` is rewritten from itself, with no new render (#57).
-- **Reset view** in the SharpWeb 3D view goes back to where the photo was taken
-  from.
+- **Reset view** in the SharpWeb 3D view, or the **R** key, goes back to where
+  the photo was taken from (#66).
 
 ### Changed
 

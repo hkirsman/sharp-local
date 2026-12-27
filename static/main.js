@@ -513,6 +513,13 @@ window.addEventListener(
   (e) => {
     if (!viewer?.camera || !viewer.controls) return;
 
+    if (e.key.toLowerCase() === "r") {
+      // Not Cmd+R or Ctrl+R, which reload the page.
+      if (e.metaKey || e.ctrlKey || e.altKey || isFormControlTarget(e.target)) return;
+      btnResetView.click(); // does nothing while the button is greyed out
+      return;
+    }
+
     const up = e.code === "ArrowUp";
     const down = e.code === "ArrowDown";
     const left = e.code === "ArrowLeft";
