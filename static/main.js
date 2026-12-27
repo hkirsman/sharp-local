@@ -38,7 +38,7 @@ const KEY_STEP = 0.1;
 const WHEEL_STEP = 0.012;
 const WHEEL_MAX_STEP = 0.15;
 
-const _dollyDir = new THREE.Vector3();
+const _move = new THREE.Vector3();
 
 let viewer = null;
 let currentFile = null;
@@ -460,15 +460,18 @@ function isFormControlTarget(target) {
 }
 
 /**
- * Move the camera along the view, and the point it orbits with it. Moving only
- * towards that point would get slower and slower and stop there.
+ * Move the camera forward and to the right (negative: back, left), and the
+ * point it orbits with it. Moving only towards that point would get slower and
+ * slower and stop there.
  */
-function moveAlongView(distance) {
+function moveCamera(forward, right) {
   if (!viewer?.camera || !viewer.controls) return;
-  viewer.camera.getWorldDirection(_dollyDir).multiplyScalar(distance);
-  viewer.camera.position.add(_dollyDir);
-  viewer.controls.target.add(_dollyDir);
-  viewer.controls.update();
+  const { camera, controls } = viewer;
+  // The camera looks along its own -z, with x to the right.
+  _move.set(right, 0, -forward).applyQuaternion(camera.quaternion);
+  camera.position.add(_move);
+  controls.target.add(_move);
+  controls.update();
 }
 
 /** Back to where the photo was taken from, also when the view is still moving. */
@@ -500,7 +503,7 @@ viewerHost.addEventListener(
     e.stopPropagation();
     const pixels = Math.abs(e.deltaY) * (e.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : 33);
     const step = Math.min(WHEEL_MAX_STEP, WHEEL_STEP * Math.sqrt(pixels));
-    moveAlongView(-Math.sign(e.deltaY) * step);
+    moveCamera(-Math.sign(e.deltaY) * step, 0);
   },
   { capture: true, passive: false }
 );
@@ -522,11 +525,8 @@ window.addEventListener(
     if (isFormControlTarget(e.target)) return;
 
     e.preventDefault();
-    const forward = up || right;
-    const back = down || left;
-    const sign = forward && !back ? 1 : back && !forward ? -1 : 0;
-    if (sign === 0) return;
-    moveAlongView(sign * KEY_STEP);
+    if (up || down) moveCamera(up ? KEY_STEP : -KEY_STEP, 0);
+    else moveCamera(0, right ? KEY_STEP : -KEY_STEP);
   },
   { passive: false }
 );

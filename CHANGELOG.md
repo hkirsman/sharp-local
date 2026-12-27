@@ -31,7 +31,8 @@ All notable changes to this project will be documented in this file.
 - New logo, a box on a dark tile, for SharpBatch, SharpWeb and the browser tab.
 - Scrolling and the arrow keys move through a scene at a steady speed. Before,
   each step was shorter than the last, until scrolling stopped.
-- The left and right arrow keys no longer tilt the picture.
+- The left and right arrow keys move sideways. They used to move back and
+  forward, and tilted the picture.
 - **Reset view** in the 3D view goes back to where the photo was taken from.
 - The **Method** menu says what each method is for, the default first:
   **Uniform - recommended**, **Adaptive - slower, fewer holes** and **Fast -

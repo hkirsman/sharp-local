@@ -162,7 +162,7 @@ trade-offs are recorded in [docs/DECISIONS.md](docs/DECISIONS.md).
 1. Drop an image (or browse). HEIC is supported if `pillow-heif` is installed (comes with ml-sharp).
 2. If the top banner asks for it, **Download** the SHARP model (~2.6 GB) and wait until it shows ready. **Generate** stays disabled until then. Use **Remove** later to free disk space.
 3. **Generate** - wait for inference (MPS/CUDA/CPU depending on your machine).
-4. Orbit with the mouse; **arrow keys** move along the view (↑/→ forward, ↓/← back); **Splat size** slider adjusts screen-space scale; **Previous scenes** reloads saved scenes from `outputs/` (each run writes `splat.ply` for the web viewer and, when conversion succeeds, a compressed `splat.spz` for tools that use the [SPZ](https://github.com/nianticlabs/spz) format).
+4. Orbit with the mouse; **arrow keys** move through the scene (↑ forward, ↓ back, ←/→ sideways); **Splat size** slider adjusts screen-space scale; **Previous scenes** reloads saved scenes from `outputs/` (each run writes `splat.ply` for the web viewer and, when conversion succeeds, a compressed `splat.spz` for tools that use the [SPZ](https://github.com/nianticlabs/spz) format).
 
 ## Manual setup
 
