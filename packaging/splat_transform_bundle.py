@@ -6,6 +6,9 @@ from __future__ import annotations
 import pathlib
 import sys
 
+# License texts of the code inside the splat-transform helpers.
+HELPER_LICENSES = ("splat-transform.txt", "spz.txt", "fzstd.txt", "libwebp.txt", "bun.md")
+
 
 def splat_transform_binary(repo: pathlib.Path) -> tuple[str, str]:
     """Return ``(src_path, dest_dir)`` for Analysis.binaries, or exit if missing.
@@ -53,9 +56,10 @@ def license_files(repo: pathlib.Path) -> list[tuple[str, str]]:
         repo / "LICENSE": "licenses",
         repo / "ml-sharp" / "LICENSE": "licenses/ml-sharp",
         repo / "ml-sharp" / "ACKNOWLEDGEMENTS": "licenses/ml-sharp",
-        repo / "vendor" / "splat-transform" / "licenses": "licenses/splat-transform",
     }
+    helper = repo / "vendor" / "splat-transform" / "licenses"
+    sources.update({helper / name: "licenses/splat-transform" for name in HELPER_LICENSES})
     for src in sources:
-        if not src.exists():
+        if not src.is_file():
             raise SystemExit(f"Missing {src}: the apps must include it")
     return [(str(src), dest) for src, dest in sources.items()]

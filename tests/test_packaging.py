@@ -9,6 +9,7 @@ from types import ModuleType
 import pytest
 
 REPO = Path(__file__).resolve().parent.parent
+HELPERS = "vendor/splat-transform/licenses"
 HELPER_LICENSES = ("splat-transform.txt", "spz.txt", "fzstd.txt", "libwebp.txt", "bun.md")
 
 
@@ -23,10 +24,10 @@ def bundle() -> ModuleType:
 
 
 def _fake_repo(root: Path) -> Path:
-    for name in ("LICENSE", "ml-sharp/LICENSE", "ml-sharp/ACKNOWLEDGEMENTS"):
-        (root / name).parent.mkdir(exist_ok=True)
+    helpers = [f"{HELPERS}/{name}" for name in HELPER_LICENSES]
+    for name in ("LICENSE", "ml-sharp/LICENSE", "ml-sharp/ACKNOWLEDGEMENTS", *helpers):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text("terms")
-    (root / "vendor/splat-transform/licenses").mkdir(parents=True)
     return root
 
 
@@ -36,17 +37,17 @@ def test_license_files_are_bundled(bundle: ModuleType, tmp_path: Path) -> None:
         ("LICENSE", "licenses"),
         ("ml-sharp/LICENSE", "licenses/ml-sharp"),
         ("ml-sharp/ACKNOWLEDGEMENTS", "licenses/ml-sharp"),
-        ("vendor/splat-transform/licenses", "licenses/splat-transform"),
-    }
+    } | {(f"{HELPERS}/{name}", "licenses/splat-transform") for name in HELPER_LICENSES}
 
 
-def test_missing_license_stops_the_build(bundle: ModuleType, tmp_path: Path) -> None:
-    (_fake_repo(tmp_path) / "ml-sharp/LICENSE").unlink()
-    with pytest.raises(SystemExit, match="LICENSE"):
+@pytest.mark.parametrize("name", ["ml-sharp/LICENSE", f"{HELPERS}/spz.txt"])
+def test_missing_license_stops_the_build(bundle: ModuleType, tmp_path: Path, name: str) -> None:
+    (_fake_repo(tmp_path) / name).unlink()
+    with pytest.raises(SystemExit, match=Path(name).name):
         bundle.license_files(tmp_path)
 
 
 @pytest.mark.parametrize("name", HELPER_LICENSES)
 def test_helper_license_texts_are_in_the_repo(name: str) -> None:
-    text = (REPO / "vendor/splat-transform/licenses" / name).read_text(encoding="utf-8")
+    text = (REPO / HELPERS / name).read_text(encoding="utf-8")
     assert "copyright" in text.lower() or "licensed" in text
