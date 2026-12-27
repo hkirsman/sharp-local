@@ -3,14 +3,17 @@ import * as GaussianSplats3D from "https://unpkg.com/@mkkellogg/gaussian-splats-
 
 const dropZone = document.getElementById("dropZone");
 const fileInput = document.getElementById("fileInput");
+const dropText = document.getElementById("dropText");
 const previewImg = document.getElementById("previewImg");
 const btnGenerate = document.getElementById("btnGenerate");
 const statusWrap = document.getElementById("statusWrap");
 const statusBar = document.getElementById("statusBar");
+const viewerShell = document.querySelector(".viewer-shell");
 const viewerHost = document.getElementById("viewerHost");
 const viewerPlaceholder = document.getElementById("viewerPlaceholder");
 const sceneSelect = document.getElementById("sceneSelect");
 const btnFullscreen = document.getElementById("btnFullscreen");
+const btnResetView = document.getElementById("btnResetView");
 const splatScale = document.getElementById("splatScale");
 const limitSplatsCheck = document.getElementById("limitSplatsCheck");
 const decimateSelect = document.getElementById("decimateSelect");
@@ -29,12 +32,13 @@ const btnModelCancel = document.getElementById("btnModelCancel");
 const btnModelRemove = document.getElementById("btnModelRemove");
 const modelGateOverlay = document.getElementById("modelGateOverlay");
 
-/** World-units per key press (fly mode); orbit mode scales slightly with distance. */
-const DOLLY_BASE = 0.14;
-/** Below this distance to the orbit target, dolly along camera forward and move the target too (no hard stop). */
-const FLY_THRESHOLD = 0.22;
+/** World units per arrow key press. */
+const KEY_STEP = 0.1;
+/** World units for a scroll of 1 px; longer scrolls go further, up to the maximum per event. */
+const WHEEL_STEP = 0.012;
+const WHEEL_MAX_STEP = 0.15;
 
-const _dollyDir = new THREE.Vector3();
+const _move = new THREE.Vector3();
 
 let viewer = null;
 let currentFile = null;
@@ -102,9 +106,17 @@ function syncGenerateEnabled() {
   btnGenerate.disabled = !ready;
 }
 
+/** While a splat is made, a spinner takes the place of the viewer's empty state. */
+function setGenerating(on) {
+  generateInFlight = on;
+  viewerShell.classList.toggle("is-generating", on);
+}
+
 function syncModelGate(state) {
   const blocked = state !== "ready";
   document.body.classList.toggle("model-gate-active", blocked);
+  document.querySelector(".page-header").inert = blocked;
+  document.querySelector(".layout").inert = blocked;
   if (!modelGateOverlay) return;
   modelGateOverlay.hidden = !blocked;
   modelGateOverlay.setAttribute("aria-hidden", blocked ? "false" : "true");
@@ -366,7 +378,7 @@ function setSplatInfoFromApi(data) {
     Boolean(data.splat_limit_applied)
   );
   if (data.decimate_error) {
-    text += ` — ${data.decimate_error}`;
+    text += ` - ${data.decimate_error}`;
   }
   text += sharpSizeNote(data.sharp_size);
   if (data.elapsed_seconds != null && Number.isFinite(Number(data.elapsed_seconds))) {
@@ -378,9 +390,9 @@ function setSplatInfoFromApi(data) {
     const dl = document.createElement("a");
     dl.href = data.spz_url;
     dl.download = "";
-    dl.textContent = " (download .spz)";
+    dl.textContent = "(download .spz)";
     dl.className = "spz-link";
-    splatInfo.appendChild(dl);
+    splatInfo.append(" ", dl);
   }
 }
 
@@ -388,12 +400,12 @@ function setSplatInfoFromSelect() {
   if (!splatInfo) return;
   const opt = sceneSelect.selectedOptions[0];
   if (!opt || !opt.value) {
-    splatInfo.textContent = "Splats: —";
+    splatInfo.textContent = "Splats: -";
     return;
   }
   const c = opt.dataset.splatCount;
   if (c === undefined || c === "") {
-    splatInfo.textContent = "Splats: —";
+    splatInfo.textContent = "Splats: -";
     return;
   }
   let text = formatSplatLine(
@@ -402,7 +414,7 @@ function setSplatInfoFromSelect() {
     opt.dataset.splatLimited === "1"
   );
   if (opt.dataset.decimateError) {
-    text += ` — ${opt.dataset.decimateError}`;
+    text += ` - ${opt.dataset.decimateError}`;
   }
   text += sharpSizeNote(opt.dataset.sharpSize);
   if (opt.dataset.elapsedSeconds) {
@@ -417,13 +429,14 @@ function setSplatInfoFromSelect() {
     const dl = document.createElement("a");
     dl.href = opt.dataset.spzUrl;
     dl.download = "";
-    dl.textContent = " (download .spz)";
+    dl.textContent = "(download .spz)";
     dl.className = "spz-link";
-    splatInfo.appendChild(dl);
+    splatInfo.append(" ", dl);
   }
 }
 
 async function disposeViewer() {
+  btnResetView.disabled = true;
   if (viewer) {
     try {
       await viewer.dispose();
@@ -447,39 +460,58 @@ function isFormControlTarget(target) {
 }
 
 /**
- * Move along view: orbit-dolly toward/away from target while far; when close, translate
- * camera + target on camera forward so movement does not freeze at the focal point.
+ * Move the camera forward and to the right (negative: back, left), and the
+ * point it orbits with it. Moving only towards that point would get slower and
+ * slower and stop there.
  */
-function dollyCameraAlongView(sign) {
+function moveCamera(forward, right) {
   if (!viewer?.camera || !viewer.controls) return;
-  const camera = viewer.camera;
-  const controls = viewer.controls;
-
-  const dist = camera.position.distanceTo(controls.target);
-  _dollyDir.subVectors(controls.target, camera.position);
-
-  const useFly = dist < FLY_THRESHOLD || _dollyDir.lengthSq() < 1e-12;
-  if (useFly) {
-    camera.getWorldDirection(_dollyDir);
-    const step = sign * DOLLY_BASE;
-    camera.position.addScaledVector(_dollyDir, step);
-    controls.target.addScaledVector(_dollyDir, step);
-  } else {
-    _dollyDir.normalize();
-    const step = sign * DOLLY_BASE * Math.min(1, Math.max(dist * 0.3, 0.2));
-    camera.position.addScaledVector(_dollyDir, step);
-  }
-
-  controls.minDistance = 0;
-  controls.maxDistance = Infinity;
+  const { camera, controls } = viewer;
+  // The camera looks along its own -z, with x to the right.
+  _move.set(right, 0, -forward).applyQuaternion(camera.quaternion);
+  camera.position.add(_move);
+  controls.target.add(_move);
   controls.update();
 }
+
+/** Back to where the photo was taken from, also when the view is still moving. */
+function resetView() {
+  if (!viewer?.camera || !viewer.controls) return;
+  const { camera, controls } = viewer;
+  // A click on the scene turns the view towards that spot; stop that.
+  viewer.transitioningCameraTarget = false;
+  // An update without damping drops the rest of a drag.
+  controls.enableDamping = false;
+  controls.update();
+  camera.up.set(0, -1, 0);
+  camera.position.set(0, 0, 0);
+  controls.target.set(0, 0, 2);
+  controls.update();
+  controls.enableDamping = true;
+}
+
+btnResetView.addEventListener("click", resetView);
+
+// Takes the wheel before the viewer's own controls, which zoom towards the
+// orbit point. A trackpad sends many small scrolls and a mouse a few large
+// ones: the square root keeps both at a usable speed.
+viewerHost.addEventListener(
+  "wheel",
+  (e) => {
+    if (!viewer?.camera || !viewer.controls) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const pixels = Math.abs(e.deltaY) * (e.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : 33);
+    const step = Math.min(WHEEL_MAX_STEP, WHEEL_STEP * Math.sqrt(pixels));
+    moveCamera(-Math.sign(e.deltaY) * step, 0);
+  },
+  { capture: true, passive: false }
+);
 
 window.addEventListener(
   "keydown",
   (e) => {
     if (!viewer?.camera || !viewer.controls) return;
-    if (isFormControlTarget(e.target)) return;
 
     const up = e.code === "ArrowUp";
     const down = e.code === "ArrowDown";
@@ -487,12 +519,14 @@ window.addEventListener(
     const right = e.code === "ArrowRight";
     if (!up && !down && !left && !right) return;
 
+    // The viewer's own key handler, added after this one, tilts the picture on
+    // left and right, also while a slider or menu has the focus.
+    e.stopImmediatePropagation();
+    if (isFormControlTarget(e.target)) return;
+
     e.preventDefault();
-    const forward = up || right;
-    const back = down || left;
-    const sign = forward && !back ? 1 : back && !forward ? -1 : 0;
-    if (sign === 0) return;
-    dollyCameraAlongView(sign);
+    if (up || down) moveCamera(up ? KEY_STEP : -KEY_STEP, 0);
+    else moveCamera(0, right ? KEY_STEP : -KEY_STEP);
   },
   { passive: false }
 );
@@ -537,11 +571,8 @@ async function loadSplatUrl(url) {
       viewer.controls.minDistance = 0;
       viewer.controls.maxDistance = Infinity;
       // Keep orbit axis on OpenCV "up" after the scene finishes loading.
-      if (viewer.camera) {
-        viewer.camera.up.set(0, -1, 0);
-      }
-      viewer.controls.target.set(0, 0, 2);
-      viewer.controls.update();
+      resetView();
+      btnResetView.disabled = false;
     }
   } catch (err) {
     await disposeViewer();
@@ -564,8 +595,13 @@ splatScale.addEventListener("input", () => {
   }
 });
 
+const DROP_PROMPT = dropText.textContent;
+
 function setPreviewFile(file) {
   currentFile = file;
+  dropText.textContent = DROP_PROMPT;
+  // Screen readers cannot see the photo, so the button also says its file name.
+  dropZone.setAttribute("aria-label", file ? `${file.name}. ${DROP_PROMPT}` : DROP_PROMPT);
   if (!file) {
     previewImg.classList.add("hidden");
     dropZone.classList.remove("has-preview");
@@ -575,13 +611,25 @@ function setPreviewFile(file) {
   }
   const r = new FileReader();
   r.onload = () => {
+    if (currentFile !== file) return;
     previewImg.src = /** @type {string} */ (r.result);
-    previewImg.classList.remove("hidden");
-    dropZone.classList.add("has-preview");
   };
   r.readAsDataURL(file);
   syncGenerateEnabled();
 }
+
+previewImg.addEventListener("load", () => {
+  previewImg.classList.remove("hidden");
+  dropZone.classList.add("has-preview");
+});
+// The browser cannot show every photo SHARP can read (HEIC in most browsers):
+// name the file instead.
+previewImg.addEventListener("error", () => {
+  if (!currentFile) return;
+  dropText.textContent = currentFile.name;
+  previewImg.classList.add("hidden");
+  dropZone.classList.remove("has-preview");
+});
 
 dropZone.addEventListener("click", () => fileInput.click());
 
@@ -642,7 +690,7 @@ btnGenerate.addEventListener("click", async () => {
   fd.append("export_spz", exportSpzCheck.checked ? "1" : "0");
   if (exportSpzCheck.checked) fd.append("spz_version", spzVersionSelect?.value || "3");
   setStatus("Generating…", "working");
-  generateInFlight = true;
+  setGenerating(true);
   syncGenerateEnabled();
   try {
     const res = await fetch("/api/generate", { method: "POST", body: fd });
@@ -658,20 +706,22 @@ btnGenerate.addEventListener("click", async () => {
           data.log_url || null
         );
       }
-      generateInFlight = false;
+      setGenerating(false);
       syncGenerateEnabled();
       return;
     }
-    setStatus("Ready");
-    setSplatInfoFromApi(data);
+    viewerShell.classList.remove("is-generating"); // the viewer shows its own progress
     await loadSplatUrl(data.ply_url);
+    setSplatInfoFromApi(data);
+    setStatus("Ready");
     await refreshScenes(data.id);
-    generateInFlight = false;
+    setGenerating(false);
     syncGenerateEnabled();
   } catch (err) {
     console.error(err);
+    if (!viewer) splatInfo.textContent = "Splats: -";
     setStatus("Network error", "error");
-    generateInFlight = false;
+    setGenerating(false);
     syncGenerateEnabled();
   }
 });
@@ -679,7 +729,7 @@ btnGenerate.addEventListener("click", async () => {
 sceneSelect.addEventListener("change", async () => {
   const id = sceneSelect.value;
   if (!id) {
-    if (splatInfo) splatInfo.textContent = "Splats: —";
+    if (splatInfo) splatInfo.textContent = "Splats: -";
     return;
   }
   setSplatInfoFromSelect();
@@ -690,12 +740,13 @@ sceneSelect.addEventListener("change", async () => {
     setSplatInfoFromSelect();
   } catch (err) {
     console.error(err);
+    splatInfo.textContent = "Splats: -";
     setStatus("Failed to load scene", "error");
   }
 });
 
 btnFullscreen.addEventListener("click", () => {
-  const el = document.querySelector(".viewer-shell");
+  const el = viewerShell;
   if (!el) return;
   if (document.fullscreenElement) {
     document.exitFullscreen();

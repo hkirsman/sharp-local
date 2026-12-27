@@ -1,11 +1,12 @@
-"""Generate Sharp Local app icons from packaging/icon.svg.
+"""Generate Sharp Local app icons and favicons: the box on a dark tile.
 
-Source of truth: packaging/icon.svg
+The mark as a vector: packaging/icon.svg (the same box as ``.brand-mark`` in
+static/index.html).
 Outputs: packaging/sharp-local.icns (macOS), packaging/sharp-local.ico (Windows),
 and favicons under static/.
 
-Edit packaging/icon.svg, then re-run this script (or rebuild) to refresh
-.icns/.ico and favicons.
+Drawn with Pillow (no Qt, no SVG reader) so builds work headless: when the mark
+changes, edit the SVG and the shapes below, then re-run this script (or rebuild).
 """
 
 from __future__ import annotations
@@ -20,25 +21,21 @@ from PIL import Image, ImageDraw
 
 _PACKAGING = Path(__file__).resolve().parent
 _REPO = _PACKAGING.parent
-_SVG = _PACKAGING / "icon.svg"
 
-# Matches packaging/icon.svg path (viewBox 0 0 16 16), fill #3399FF.
-_ICON_PATH: tuple[tuple[float, float], ...] = (
-    (13, 2),
-    (3, 2),
-    (3, 8),
-    (10, 8),
-    (10, 11),
-    (3, 11),
-    (3, 14),
-    (13, 14),
-    (13, 8),
-    (6, 8),
-    (6, 5),
-    (13, 5),
+# Matches packaging/icon.svg: lines in its viewBox of 40, and its colors.
+_BOX_LINES: tuple[tuple[tuple[float, float], ...], ...] = (
+    ((20, 8), (30, 14), (30, 26), (20, 32), (10, 26), (10, 14), (20, 8)),
+    ((10, 14), (20, 20), (30, 14)),
+    ((20, 20), (20, 32)),
 )
-_ICON_COLOR = (0x33, 0x99, 0xFF, 255)
-_VIEWBOX = 16.0
+_BOX_TAPE: tuple[tuple[float, float], ...] = ((15, 11), (25, 17), (25, 23))
+_BOX_COLOR = (0xF3, 0xBB, 0x59, 255)
+_TILE_COLOR = (0x2A, 0x23, 0x19, 255)
+
+_FAVICON_SIZES: tuple[int, ...] = (16, 32, 48)
+
+# macOS icons keep a clear margin around the tile: 824 of 1024 px.
+_MAC_TILE = 824 / 1024
 
 _ICO_SIZES: tuple[int, ...] = (16, 24, 32, 48, 64, 128, 256)
 
@@ -56,26 +53,33 @@ _ICNS_LAYERS: tuple[tuple[str, int], ...] = (
 )
 
 
-def render_icon(size: int) -> Image.Image:
-    """Rasterize the blocky S from packaging/icon.svg at ``size``×``size``.
+def render_icon(size: int, *, tile: float = 1.0) -> Image.Image:
+    """Draw the box on its dark tile at ``size`` x ``size``.
 
-    Drawn with Pillow (no Qt) so builds work headless. Keep ``_ICON_PATH`` in
-    sync with the SVG path when the mark changes.
+    ``tile`` is the share of the width the tile fills. Lines never get thinner
+    than 1.3 px, and the smallest sizes leave out the tape, which has no room
+    there.
     """
-    if not _SVG.is_file():
-        raise FileNotFoundError(f"Missing icon source: {_SVG}")
-
-    # Supersample then downscale for cleaner edges at large sizes.
-    supersample = 4 if size >= 32 else 1
-    render_size = size * supersample
-    scale = render_size / _VIEWBOX
-    img = Image.new("RGBA", (render_size, render_size), (0, 0, 0, 0))
+    supersample = 8 if size <= 256 else 4
+    full = size * supersample
+    side = full * tile
+    edge = (full - side) / 2
+    img = Image.new("RGBA", (full, full), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
-    points = [(x * scale, y * scale) for x, y in _ICON_PATH]
-    draw.polygon(points, fill=_ICON_COLOR)
-    if supersample > 1:
-        img = img.resize((size, size), Image.Resampling.BOX)
-    return img
+    draw.rounded_rectangle(
+        (edge, edge, full - edge - 1, full - edge - 1), radius=side * 0.2, fill=_TILE_COLOR
+    )
+
+    scale = side * 0.74 / 24  # the box is 24 units tall
+    width = max(1.3 * supersample, side * 0.06)
+    lines = _BOX_LINES if size < 32 else (*_BOX_LINES, _BOX_TAPE)
+    for line in lines:
+        points = [(full / 2 + (x - 20) * scale, full / 2 + (y - 20) * scale) for x, y in line]
+        draw.line(points, fill=_BOX_COLOR, width=round(width))
+        for x, y in points:  # round joins and ends
+            r = width / 2
+            draw.ellipse((x - r, y - r, x + r, y + r), fill=_BOX_COLOR)
+    return img.resize((size, size), Image.Resampling.BOX)
 
 
 def write_icns(path: Path) -> None:
@@ -85,7 +89,10 @@ def write_icns(path: Path) -> None:
 
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
-        render_icon(1024).save(path, format="ICNS")
+        # Each size is drawn on its own, not scaled down from the largest.
+        layers = {size: render_icon(size, tile=_MAC_TILE) for _, size in _ICNS_LAYERS}
+        largest = layers.pop(1024)
+        largest.save(path, format="ICNS", append_images=list(layers.values()))
         return
     except Exception as exc:
         print(f"Pillow ICNS write failed ({exc}); falling back to iconutil", file=sys.stderr)
@@ -96,7 +103,7 @@ def write_icns(path: Path) -> None:
     iconset.mkdir()
     try:
         for name, layer_size in _ICNS_LAYERS:
-            render_icon(layer_size).save(iconset / name, format="PNG")
+            render_icon(layer_size, tile=_MAC_TILE).save(iconset / name, format="PNG")
         subprocess.run(
             ["iconutil", "-c", "icns", str(iconset), "-o", str(path)],
             check=True,
@@ -106,14 +113,14 @@ def write_icns(path: Path) -> None:
 
 
 def write_ico(path: Path, sizes: Iterable[int] = _ICO_SIZES) -> None:
-    """Write a multi-resolution Windows .ico file."""
-    size_list = list(sizes)
+    """Write a multi-resolution Windows .ico file, each size drawn on its own."""
+    icons = [render_icon(size) for size in sorted(sizes)]
     path.parent.mkdir(parents=True, exist_ok=True)
-    largest = max(size_list)
-    render_icon(largest).save(
+    icons[-1].save(
         path,
         format="ICO",
-        sizes=[(s, s) for s in size_list],
+        sizes=[icon.size for icon in icons],
+        append_images=icons[:-1],
     )
 
 
@@ -122,7 +129,7 @@ def write_favicons(static_dir: Path) -> None:
     static_dir.mkdir(parents=True, exist_ok=True)
     render_icon(32).save(static_dir / "favicon-32x32.png", format="PNG")
     render_icon(16).save(static_dir / "favicon-16x16.png", format="PNG")
-    write_ico(static_dir / "favicon.ico", sizes=(16, 32, 48))
+    write_ico(static_dir / "favicon.ico", sizes=_FAVICON_SIZES)
 
 
 if __name__ == "__main__":

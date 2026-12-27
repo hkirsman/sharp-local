@@ -284,10 +284,14 @@ def favicon() -> Any:
 
 @app.route("/")
 def index() -> Any:
-    """Serve ``index.html`` with title and heading tied to ``SHARP_LOCAL_VERSION``."""
+    """Serve ``index.html`` with title and version tied to ``SHARP_LOCAL_VERSION``."""
     path = STATIC_DIR / "index.html"
     branding = f"Sharp Local web {SHARP_LOCAL_VERSION}"
-    body = path.read_text(encoding="utf-8").replace("__SHARP_LOCAL_WEB_TITLE__", branding)
+    body = (
+        path.read_text(encoding="utf-8")
+        .replace("__SHARP_LOCAL_WEB_TITLE__", branding)
+        .replace("__SHARP_LOCAL_VERSION__", SHARP_LOCAL_VERSION)
+    )
     return Response(body, mimetype="text/html; charset=utf-8")
 
 
