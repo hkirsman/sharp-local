@@ -636,6 +636,18 @@ body.model-gate-active .page-header {
   background: #000;
 }
 
+.reset-view {
+  position: absolute;
+  z-index: 3;
+  top: 12px;
+  right: 12px;
+}
+
+.reset-view:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
 .viewer-spinner {
   position: absolute;
   z-index: 2;

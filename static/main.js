@@ -13,6 +13,7 @@ const viewerHost = document.getElementById("viewerHost");
 const viewerPlaceholder = document.getElementById("viewerPlaceholder");
 const sceneSelect = document.getElementById("sceneSelect");
 const btnFullscreen = document.getElementById("btnFullscreen");
+const btnResetView = document.getElementById("btnResetView");
 const splatScale = document.getElementById("splatScale");
 const limitSplatsCheck = document.getElementById("limitSplatsCheck");
 const decimateSelect = document.getElementById("decimateSelect");
@@ -435,6 +436,7 @@ function setSplatInfoFromSelect() {
 }
 
 async function disposeViewer() {
+  btnResetView.disabled = true;
   if (viewer) {
     try {
       await viewer.dispose();
@@ -468,6 +470,24 @@ function moveAlongView(distance) {
   viewer.controls.target.add(_dollyDir);
   viewer.controls.update();
 }
+
+/** Back to where the photo was taken from, also when the view is still moving. */
+function resetView() {
+  if (!viewer?.camera || !viewer.controls) return;
+  const { camera, controls } = viewer;
+  // A click on the scene turns the view towards that spot; stop that.
+  viewer.transitioningCameraTarget = false;
+  // An update without damping drops the rest of a drag.
+  controls.enableDamping = false;
+  controls.update();
+  camera.up.set(0, -1, 0);
+  camera.position.set(0, 0, 0);
+  controls.target.set(0, 0, 2);
+  controls.update();
+  controls.enableDamping = true;
+}
+
+btnResetView.addEventListener("click", resetView);
 
 // Takes the wheel before the viewer's own controls, which zoom towards the
 // orbit point. A trackpad sends many small scrolls and a mouse a few large
@@ -547,11 +567,8 @@ async function loadSplatUrl(url) {
       viewer.controls.minDistance = 0;
       viewer.controls.maxDistance = Infinity;
       // Keep orbit axis on OpenCV "up" after the scene finishes loading.
-      if (viewer.camera) {
-        viewer.camera.up.set(0, -1, 0);
-      }
-      viewer.controls.target.set(0, 0, 2);
-      viewer.controls.update();
+      resetView();
+      btnResetView.disabled = false;
     }
   } catch (err) {
     await disposeViewer();
