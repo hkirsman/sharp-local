@@ -14,7 +14,7 @@ import sys
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy_metadata
 
 sys.path.insert(0, str(pathlib.Path(SPECPATH).resolve()))
-from splat_transform_bundle import splat_transform_binary  # noqa: E402
+from splat_transform_bundle import license_files, splat_transform_binary  # noqa: E402
 
 block_cipher = None
 
@@ -34,6 +34,7 @@ if ICON is not None and not ICON.is_file():
 datas = [
     # App version (read by sharp_local_batch/_version.py at import time).
     (str(REPO / "version.txt"), "."),
+    *license_files(REPO),
 ]
 if (REPO / "ml-sharp" / "src").is_dir():
     datas.append((str(REPO / "ml-sharp" / "src"), "ml-sharp/src"))
