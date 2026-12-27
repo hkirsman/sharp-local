@@ -90,10 +90,10 @@ chmod +x "$OUT_MAC"
 echo "Compiling windows-x64 -> ${OUT_WIN}"
 bun build ./bin/cli.mjs --compile --minify \
   --target=bun-windows-x64 \
-  --outfile "${OUT_WIN}.tmp"
+  --outfile "${OUT_WIN}.tmp.exe"  # Bun adds .exe to any other name
 rm -f "$OUT_WIN"
-cp "${OUT_WIN}.tmp" "$OUT_WIN"
-rm -f "${OUT_WIN}.tmp"
+cp "${OUT_WIN}.tmp.exe" "$OUT_WIN"
+rm -f "${OUT_WIN}.tmp.exe"
 xattr -c "$OUT_WIN" 2>/dev/null || true
 
 echo "Copying license texts..."

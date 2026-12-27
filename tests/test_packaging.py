@@ -10,7 +10,14 @@ import pytest
 
 REPO = Path(__file__).resolve().parent.parent
 HELPERS = "vendor/splat-transform/licenses"
-HELPER_LICENSES = ("splat-transform.txt", "spz.txt", "fzstd.txt", "libwebp.txt", "bun.md")
+HELPER_LICENSES = (
+    "splat-transform.txt",
+    "spz.txt",
+    "fzstd.txt",
+    "libwebp.txt",
+    "bun.md",
+    "bun-rebuild.md",
+)
 
 
 @pytest.fixture
@@ -50,4 +57,4 @@ def test_missing_license_stops_the_build(bundle: ModuleType, tmp_path: Path, nam
 @pytest.mark.parametrize("name", HELPER_LICENSES)
 def test_helper_license_texts_are_in_the_repo(name: str) -> None:
     text = (REPO / HELPERS / name).read_text(encoding="utf-8")
-    assert "copyright" in text.lower() or "licensed" in text
+    assert "copyright" in text.lower() or "licensed" in text or "LGPL" in text

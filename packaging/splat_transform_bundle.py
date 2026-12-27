@@ -6,8 +6,16 @@ from __future__ import annotations
 import pathlib
 import sys
 
-# License texts of the code inside the splat-transform helpers.
-HELPER_LICENSES = ("splat-transform.txt", "spz.txt", "fzstd.txt", "libwebp.txt", "bun.md")
+# License texts of the code inside the splat-transform helpers, and how to
+# rebuild them with a changed Bun (its JavaScriptCore is under the LGPL).
+HELPER_LICENSES = (
+    "splat-transform.txt",
+    "spz.txt",
+    "fzstd.txt",
+    "libwebp.txt",
+    "bun.md",
+    "bun-rebuild.md",
+)
 
 
 def splat_transform_binary(repo: pathlib.Path) -> tuple[str, str]:
