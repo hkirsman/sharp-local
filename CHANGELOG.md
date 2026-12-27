@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-27
+
 ### Added
 
 - An MIT license for Sharp Local's own code. The SHARP model and the code
@@ -21,6 +23,8 @@ All notable changes to this project will be documented in this file.
   viewers that read only version 2, such as the Meta Spatial SDK. A
   batch run treats a `.spz` in the other version as out of date; when its PLY
   was removed, the `.spz` is rewritten from itself, with no new render (#57).
+- **Reset view** in the SharpWeb 3D view, or the **R** key, goes back to where
+  the photo was taken from (#66).
 
 ### Changed
 
@@ -33,7 +37,6 @@ All notable changes to this project will be documented in this file.
   each step was shorter than the last, until scrolling stopped.
 - The left and right arrow keys move sideways. They used to move back and
   forward, and tilted the picture.
-- **Reset view** in the 3D view goes back to where the photo was taken from.
 - The **Method** menu says what each method is for, the default first:
   **Uniform - recommended**, **Adaptive - slower, fewer holes** and **Fast -
   quickest, for browsing**. Fast is no longer marked experimental. The help no
@@ -97,4 +100,5 @@ server.
 [0.1.0](https://github.com/hkirsman/sharp-local/releases/tag/v0.1.0): notes on
 GitHub.
 
+[0.4.0]: https://github.com/hkirsman/sharp-local/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/hkirsman/sharp-local/compare/v0.2.0...v0.3.0
