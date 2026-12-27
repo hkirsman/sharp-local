@@ -29,6 +29,8 @@ All notable changes to this project will be documented in this file.
   shows in the 3D view while a splat is made. A photo the browser cannot show,
   such as HEIC in most browsers, is listed by its file name.
 - New logo, a box on a dark tile, for SharpBatch, SharpWeb and the browser tab.
+- Scrolling and the arrow keys move through a scene at a steady speed. Before,
+  each step was shorter than the last, until scrolling stopped.
 - The **Method** menu says what each method is for, the default first:
   **Uniform - recommended**, **Adaptive - slower, fewer holes** and **Fast -
   quickest, for browsing**. Fast is no longer marked experimental. The help no

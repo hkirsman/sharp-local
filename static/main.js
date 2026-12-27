@@ -31,10 +31,11 @@ const btnModelCancel = document.getElementById("btnModelCancel");
 const btnModelRemove = document.getElementById("btnModelRemove");
 const modelGateOverlay = document.getElementById("modelGateOverlay");
 
-/** World-units per key press (fly mode); orbit mode scales slightly with distance. */
-const DOLLY_BASE = 0.14;
-/** Below this distance to the orbit target, dolly along camera forward and move the target too (no hard stop). */
-const FLY_THRESHOLD = 0.22;
+/** World units per arrow key press. */
+const KEY_STEP = 0.1;
+/** World units for a scroll of 1 px; longer scrolls go further, up to the maximum per event. */
+const WHEEL_STEP = 0.012;
+const WHEEL_MAX_STEP = 0.15;
 
 const _dollyDir = new THREE.Vector3();
 
@@ -457,33 +458,32 @@ function isFormControlTarget(target) {
 }
 
 /**
- * Move along view: orbit-dolly toward/away from target while far; when close, translate
- * camera + target on camera forward so movement does not freeze at the focal point.
+ * Move the camera along the view, and the point it orbits with it. Moving only
+ * towards that point would get slower and slower and stop there.
  */
-function dollyCameraAlongView(sign) {
+function moveAlongView(distance) {
   if (!viewer?.camera || !viewer.controls) return;
-  const camera = viewer.camera;
-  const controls = viewer.controls;
-
-  const dist = camera.position.distanceTo(controls.target);
-  _dollyDir.subVectors(controls.target, camera.position);
-
-  const useFly = dist < FLY_THRESHOLD || _dollyDir.lengthSq() < 1e-12;
-  if (useFly) {
-    camera.getWorldDirection(_dollyDir);
-    const step = sign * DOLLY_BASE;
-    camera.position.addScaledVector(_dollyDir, step);
-    controls.target.addScaledVector(_dollyDir, step);
-  } else {
-    _dollyDir.normalize();
-    const step = sign * DOLLY_BASE * Math.min(1, Math.max(dist * 0.3, 0.2));
-    camera.position.addScaledVector(_dollyDir, step);
-  }
-
-  controls.minDistance = 0;
-  controls.maxDistance = Infinity;
-  controls.update();
+  viewer.camera.getWorldDirection(_dollyDir).multiplyScalar(distance);
+  viewer.camera.position.add(_dollyDir);
+  viewer.controls.target.add(_dollyDir);
+  viewer.controls.update();
 }
+
+// Takes the wheel before the viewer's own controls, which zoom towards the
+// orbit point. A trackpad sends many small scrolls and a mouse a few large
+// ones: the square root keeps both at a usable speed.
+viewerHost.addEventListener(
+  "wheel",
+  (e) => {
+    if (!viewer?.camera || !viewer.controls) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const pixels = Math.abs(e.deltaY) * (e.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : 33);
+    const step = Math.min(WHEEL_MAX_STEP, WHEEL_STEP * Math.sqrt(pixels));
+    moveAlongView(-Math.sign(e.deltaY) * step);
+  },
+  { capture: true, passive: false }
+);
 
 window.addEventListener(
   "keydown",
@@ -502,7 +502,7 @@ window.addEventListener(
     const back = down || left;
     const sign = forward && !back ? 1 : back && !forward ? -1 : 0;
     if (sign === 0) return;
-    dollyCameraAlongView(sign);
+    moveAlongView(sign * KEY_STEP);
   },
   { passive: false }
 );
