@@ -509,13 +509,17 @@ window.addEventListener(
   "keydown",
   (e) => {
     if (!viewer?.camera || !viewer.controls) return;
-    if (isFormControlTarget(e.target)) return;
 
     const up = e.code === "ArrowUp";
     const down = e.code === "ArrowDown";
     const left = e.code === "ArrowLeft";
     const right = e.code === "ArrowRight";
     if (!up && !down && !left && !right) return;
+
+    // The viewer's own key handler, added after this one, tilts the picture on
+    // left and right, also while a slider or menu has the focus.
+    e.stopImmediatePropagation();
+    if (isFormControlTarget(e.target)) return;
 
     e.preventDefault();
     const forward = up || right;
