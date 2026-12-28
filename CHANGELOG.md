@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-28
+
 ### Added
 
 - SharpWeb and SharpBatch say so when **Fast** is chosen on a computer without
@@ -11,9 +13,9 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
-- The standalone apps could not load SHARP: SharpWeb stayed at "Loading..."
+- The 0.4.0 Windows apps could not load SHARP: SharpWeb stayed at "Loading..."
   and showed "Cannot reach API". The build left out compiled files that
-  torchvision 0.29 had renamed.
+  torchvision 0.29 had renamed. The 0.4.0 macOS apps have them (#75).
 - The Fast method never worked on Windows: it could not replace the PLY file,
   so splat-transform reduced it instead.
 - **Limit splat count** with Uniform, the default, never finished on Windows.
@@ -114,5 +116,6 @@ server.
 [0.1.0](https://github.com/hkirsman/sharp-local/releases/tag/v0.1.0): notes on
 GitHub.
 
+[0.4.1]: https://github.com/hkirsman/sharp-local/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/hkirsman/sharp-local/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/hkirsman/sharp-local/compare/v0.2.0...v0.3.0
