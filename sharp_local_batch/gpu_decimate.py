@@ -157,7 +157,8 @@ def decimate_sharp_ply(ply_path: Path, target_count: int) -> Optional[str]:
     if device is None:
         return "no supported GPU (CUDA or Apple MPS)"
     try:
-        ply = PlyData.read(str(ply_path))
+        # Not memory-mapped: Windows refuses to replace a file that is still mapped.
+        ply = PlyData.read(str(ply_path), mmap=False)
         v = ply["vertex"].data
         # The rewrite stores only these fields: anything else (spherical
         # harmonics, normals, ...) means another tool's file, and would be lost.

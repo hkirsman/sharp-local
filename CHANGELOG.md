@@ -9,6 +9,8 @@ All notable changes to this project will be documented in this file.
 - The standalone apps could not load SHARP: SharpWeb stayed at "Loading..."
   and showed "Cannot reach API". The build left out compiled files that
   torchvision 0.29 had renamed.
+- The Fast method never worked on Windows: it could not replace the PLY file,
+  so splat-transform reduced it instead.
 
 ## [0.4.0] - 2026-12-27
 
