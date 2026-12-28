@@ -162,9 +162,13 @@ def decimate_sharp_ply(ply_path: Path, target_count: int) -> Optional[str]:
     try:
         import torch
         from plyfile import PlyData, PlyElement
+
+        device = _gpu_device(torch)
     except ImportError as e:
         return f"missing {e.name}"
-    device = _gpu_device(torch)
+    except Exception as e:  # noqa: BLE001 - a broken PyTorch or driver: Uniform still works
+        LOGGER.warning("Could not check for a GPU", exc_info=True)
+        return f"could not check for a GPU: {e}"
     if device is None:
         return "no supported GPU (CUDA or Apple MPS)"
     try:

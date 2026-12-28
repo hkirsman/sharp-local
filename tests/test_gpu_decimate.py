@@ -78,6 +78,24 @@ def test_fast_is_unavailable_without_pytorch(monkeypatch: pytest.MonkeyPatch) ->
     assert gpu_decimate.fast_available() is False
 
 
+def test_a_failing_gpu_check_falls_back_to_uniform(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken() -> bool:
+        raise RuntimeError("driver error")
+
+    torch = fake_torch(cuda=False, mps=False)
+    torch.cuda.is_available = broken
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    monkeypatch.setattr(core, "decimate_ply_splat_transform", lambda *_a, **_k: True)
+
+    assert gpu_decimate.fast_available() is False
+    result = core.decimate_ply(tmp_path / "splat.ply", 8, "fast")
+
+    assert result.ok and result.method_used == "uniform"
+    assert "driver error" in (result.fallback_reason or "")
+
+
 def test_no_gpu_leaves_the_file_and_says_why(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(sys.modules, "torch", fake_torch(cuda=False, mps=False))
     vertices = np.zeros(2 * 4 * 4, dtype=[(name, "f4") for name in gpu_decimate.FIELDS])
