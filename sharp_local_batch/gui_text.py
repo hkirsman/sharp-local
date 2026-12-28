@@ -33,6 +33,14 @@ METHOD_TOOLTIP = (
     "otherwise Uniform runs instead."
 )
 
+# Shown under the Method menu while Fast is chosen and cannot run. "It can use":
+# the usual PyTorch for Windows finds no GPU even with an NVIDIA card in place.
+# static/index.html carries its own copy.
+FAST_UNAVAILABLE_NOTE = (
+    "Fast needs an NVIDIA or Apple silicon GPU. Sharp Local found none it can "
+    "use here, so Uniform runs instead."
+)
+
 # SHARP's input size. The time is SHARP's own step against 1536, on an M4:
 # 40 s instead of 8 s for a 12 MP photo.
 _SIZE_LABEL_BY_SIZE = {

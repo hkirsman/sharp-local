@@ -447,6 +447,10 @@ body.model-gate-active .page-header {
   padding-top: 10px;
 }
 
+.hint.fast-note {
+  color: var(--accent);
+}
+
 .splat-info {
   margin: 0;
   font-size: 14px;

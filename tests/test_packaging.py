@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.machinery
 import importlib.util
 from pathlib import Path
 from types import ModuleType
@@ -52,6 +53,24 @@ def test_missing_license_stops_the_build(bundle: ModuleType, tmp_path: Path, nam
     (_fake_repo(tmp_path) / name).unlink()
     with pytest.raises(SystemExit, match=Path(name).name):
         bundle.license_files(tmp_path)
+
+
+@pytest.mark.parametrize("names", [("_C", "image"), ("_C_stable", "image_stable")])
+def test_torchvision_extensions_are_found_by_any_name(
+    bundle: ModuleType, tmp_path: Path, names: tuple[str, str]
+) -> None:
+    suffix = importlib.machinery.EXTENSION_SUFFIXES[0]
+    for name in names:
+        (tmp_path / f"{name}{suffix}").touch()
+    (tmp_path / "extension.py").touch()
+    (tmp_path / "zlib.dll").touch()
+    assert bundle.torchvision_extensions(tmp_path) == [f"torchvision.{name}" for name in names]
+
+
+def test_missing_torchvision_operators_stop_the_build(bundle: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / f"image{importlib.machinery.EXTENSION_SUFFIXES[0]}").touch()
+    with pytest.raises(SystemExit, match="_C"):
+        bundle.torchvision_extensions(tmp_path)
 
 
 @pytest.mark.parametrize("name", HELPER_LICENSES)

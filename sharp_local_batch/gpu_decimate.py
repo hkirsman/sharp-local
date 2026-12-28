@@ -142,6 +142,17 @@ def _gpu_device(torch) -> Optional[str]:  # noqa: ANN001 - the torch module
     return None
 
 
+def fast_available() -> bool:
+    """Whether Fast has a GPU to run on here; without one Uniform runs instead."""
+    try:
+        import torch
+
+        return _gpu_device(torch) is not None
+    except Exception:  # noqa: BLE001 - a broken PyTorch cannot run Fast either
+        LOGGER.warning("Could not check for a GPU", exc_info=True)
+        return False
+
+
 def decimate_sharp_ply(ply_path: Path, target_count: int) -> Optional[str]:
     """Merge ``ply_path`` in place down to about ``target_count`` splats.
 
@@ -151,13 +162,18 @@ def decimate_sharp_ply(ply_path: Path, target_count: int) -> Optional[str]:
     try:
         import torch
         from plyfile import PlyData, PlyElement
+
+        device = _gpu_device(torch)
     except ImportError as e:
         return f"missing {e.name}"
-    device = _gpu_device(torch)
+    except Exception as e:  # noqa: BLE001 - a broken PyTorch or driver: Uniform still works
+        LOGGER.warning("Could not check for a GPU", exc_info=True)
+        return f"could not check for a GPU: {e}"
     if device is None:
         return "no supported GPU (CUDA or Apple MPS)"
     try:
-        ply = PlyData.read(str(ply_path))
+        # Not memory-mapped: Windows refuses to replace a file that is still mapped.
+        ply = PlyData.read(str(ply_path), mmap=False)
         v = ply["vertex"].data
         # The rewrite stores only these fields: anything else (spherical
         # harmonics, normals, ...) means another tool's file, and would be lost.

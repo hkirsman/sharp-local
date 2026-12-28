@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- SharpWeb and SharpBatch say so when **Fast** is chosen on a computer without
+  a GPU it can use, where Uniform runs instead.
+
+### Fixed
+
+- The standalone apps could not load SHARP: SharpWeb stayed at "Loading..."
+  and showed "Cannot reach API". The build left out compiled files that
+  torchvision 0.29 had renamed.
+- The Fast method never worked on Windows: it could not replace the PLY file,
+  so splat-transform reduced it instead.
+- **Limit splat count** with Uniform, the default, never finished on Windows.
+
 ## [0.4.0] - 2026-12-27
 
 ### Added

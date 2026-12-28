@@ -255,6 +255,14 @@ def test_api_health(client, manager: FakeModelManager) -> None:
     assert body["model_state"] == "idle"
 
 
+@pytest.mark.parametrize("available", [True, False])
+def test_api_health_says_whether_fast_can_run(
+    client, manager: FakeModelManager, monkeypatch: pytest.MonkeyPatch, available: bool
+) -> None:
+    monkeypatch.setattr(web_app, "fast_available", lambda: available)
+    assert client.get("/api/health").get_json()["fast_available"] is available
+
+
 def test_index_has_version_in_title(client) -> None:
     html = client.get("/").get_data(as_text=True)
     version = web_app.SHARP_LOCAL_VERSION
