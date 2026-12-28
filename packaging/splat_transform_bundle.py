@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import importlib.machinery
+import importlib.util
 import pathlib
 import sys
 
@@ -52,6 +54,27 @@ def splat_transform_binary(repo: pathlib.Path) -> tuple[str, str]:
             "(requires bun + npm)"
         )
     return (str(src), ".")
+
+
+def torchvision_extensions(package_dir: pathlib.Path | None = None) -> list[str]:
+    """Return torchvision's compiled modules for hiddenimports, or exit if none.
+
+    torchvision loads them by path, so PyInstaller cannot see them, and its own
+    hook lists fixed names that torchvision 0.29 changed (``_C`` to
+    ``_C_stable``). Without them SHARP fails to import in the built app.
+    """
+    if package_dir is None:
+        spec = importlib.util.find_spec("torchvision")
+        if spec is None or spec.origin is None:
+            raise SystemExit("Missing torchvision - run: pip install -r requirements.txt")
+        package_dir = pathlib.Path(spec.origin).parent
+    suffixes = (*importlib.machinery.EXTENSION_SUFFIXES, ".so")
+    names = {
+        path.name.split(".")[0] for path in package_dir.iterdir() if path.name.endswith(suffixes)
+    }
+    if not any(name.startswith("_C") for name in names):
+        raise SystemExit(f"No compiled torchvision operators (_C*) in {package_dir}")
+    return [f"torchvision.{name}" for name in sorted(names)]
 
 
 def license_files(repo: pathlib.Path) -> list[tuple[str, str]]:

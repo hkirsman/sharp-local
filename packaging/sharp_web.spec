@@ -14,7 +14,11 @@ import sys
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy_metadata
 
 sys.path.insert(0, str(pathlib.Path(SPECPATH).resolve()))
-from splat_transform_bundle import license_files, splat_transform_binary  # noqa: E402
+from splat_transform_bundle import (  # noqa: E402
+    license_files,
+    splat_transform_binary,
+    torchvision_extensions,
+)
 
 block_cipher = None
 
@@ -53,7 +57,7 @@ for pkg in ("flask", "werkzeug", "jinja2"):
     except Exception:
         pass
 
-hiddenimports = collect_submodules("sharp") + [
+hiddenimports = collect_submodules("sharp") + torchvision_extensions() + [
     "app",
     "sharp_local_batch",
     "sharp_local_batch._version",

@@ -18,7 +18,11 @@ from PyInstaller.utils.hooks import collect_submodules, copy_metadata
 
 # Allow importing packaging helpers when PyInstaller loads this spec.
 sys.path.insert(0, str(pathlib.Path(SPECPATH).resolve()))
-from splat_transform_bundle import license_files, splat_transform_binary  # noqa: E402
+from splat_transform_bundle import (  # noqa: E402
+    license_files,
+    splat_transform_binary,
+    torchvision_extensions,
+)
 
 block_cipher = None
 
@@ -54,6 +58,7 @@ except Exception:
 # and breaks analysis/build on Homebrew Pythons without Tcl/Tk.
 hiddenimports = (
     collect_submodules("sharp")
+    + torchvision_extensions()
     + [
         "sharp_local_batch",
         "sharp_local_batch._version",

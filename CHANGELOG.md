@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- The standalone apps could not load SHARP: SharpWeb stayed at "Loading..."
+  and showed "Cannot reach API". The build left out compiled files that
+  torchvision 0.29 had renamed.
+
 ## [0.4.0] - 2026-12-27
 
 ### Added
