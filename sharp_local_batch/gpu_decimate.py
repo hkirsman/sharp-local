@@ -142,6 +142,17 @@ def _gpu_device(torch) -> Optional[str]:  # noqa: ANN001 - the torch module
     return None
 
 
+def fast_available() -> bool:
+    """Whether Fast has a GPU to run on here; without one Uniform runs instead."""
+    try:
+        import torch
+
+        return _gpu_device(torch) is not None
+    except Exception:  # noqa: BLE001 - a broken PyTorch cannot run Fast either
+        LOGGER.warning("Could not check for a GPU", exc_info=True)
+        return False
+
+
 def decimate_sharp_ply(ply_path: Path, target_count: int) -> Optional[str]:
     """Merge ``ply_path`` in place down to about ``target_count`` splats.
 

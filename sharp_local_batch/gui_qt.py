@@ -52,7 +52,9 @@ from sharp_local_batch.core import (
     sidecar_ply_path,
     update_ply_sidecar,
 )
+from sharp_local_batch.gpu_decimate import fast_available
 from sharp_local_batch.gui_text import (
+    FAST_UNAVAILABLE_NOTE,
     METHOD_LABELS,
     METHOD_TOOLTIP,
     SPZ_ONLY_LABEL,
@@ -266,6 +268,12 @@ class SharpBatchQtWindow(QMainWindow):
         self._method_combo.setToolTip(METHOD_TOOLTIP)
         limit_row.addWidget(self._method_combo)
         limit_row.addStretch()
+        note_row = _sub_row(layout)
+        self._fast_note = QLabel(FAST_UNAVAILABLE_NOTE)
+        self._fast_note.setWordWrap(True)
+        self._fast_note.hide()
+        note_row.addWidget(self._fast_note)
+        self._method_combo.currentTextChanged.connect(self._sync_fast_note)
 
         layout.addSpacing(_GROUP_GAP)
         self._spz_chk = QCheckBox("Export SPZ")
@@ -515,6 +523,11 @@ class SharpBatchQtWindow(QMainWindow):
         on = self._limit_chk.isChecked()
         for w in (self._max_label, self._max_edit, self._method_label, self._method_combo):
             w.setEnabled(on)
+        self._sync_fast_note()
+
+    def _sync_fast_note(self, _label: str = "") -> None:
+        fast = self._limit_chk.isChecked() and self._decimation_method() == "fast"
+        self._fast_note.setVisible(fast and not fast_available())
 
     def _decimation_method(self) -> str:
         return method_for_label(self._method_combo.currentText())

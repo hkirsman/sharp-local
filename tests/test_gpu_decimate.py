@@ -63,6 +63,21 @@ def test_reordered_rows_or_columns_fail_the_layout_check(axis: int) -> None:
     assert not gpu_decimate._is_grid(shuffled, side)
 
 
+@pytest.mark.parametrize(
+    ("cuda", "mps", "expected"), [(True, None, True), (False, True, True), (False, False, False)]
+)
+def test_fast_is_available_only_with_a_gpu(
+    monkeypatch: pytest.MonkeyPatch, cuda: bool, mps: bool | None, expected: bool
+) -> None:
+    monkeypatch.setitem(sys.modules, "torch", fake_torch(cuda=cuda, mps=mps))
+    assert gpu_decimate.fast_available() is expected
+
+
+def test_fast_is_unavailable_without_pytorch(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "torch", None)
+    assert gpu_decimate.fast_available() is False
+
+
 def test_no_gpu_leaves_the_file_and_says_why(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(sys.modules, "torch", fake_torch(cuda=False, mps=False))
     vertices = np.zeros(2 * 4 * 4, dtype=[(name, "f4") for name in gpu_decimate.FIELDS])

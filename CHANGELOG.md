@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- SharpWeb and SharpBatch say so when **Fast** is chosen on a computer without
+  a GPU it can use, where Uniform runs instead.
+
 ### Fixed
 
 - The standalone apps could not load SHARP: SharpWeb stayed at "Loading..."

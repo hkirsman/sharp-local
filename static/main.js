@@ -17,6 +17,9 @@ const btnResetView = document.getElementById("btnResetView");
 const splatScale = document.getElementById("splatScale");
 const limitSplatsCheck = document.getElementById("limitSplatsCheck");
 const decimateSelect = document.getElementById("decimateSelect");
+const fastNote = document.getElementById("fastNote");
+/** Whether the server has a GPU for Fast; assumed until /api/health answers. */
+let fastAvailable = true;
 const maxSplatsInput = document.getElementById("maxSplatsInput");
 const exportSpzCheck = document.getElementById("exportSpzCheck");
 const spzVersionSelect = document.getElementById("spzVersionSelect");
@@ -666,7 +669,17 @@ function syncMaxSplatsInputDisabled() {
   if (!limitSplatsCheck || !maxSplatsInput) return;
   maxSplatsInput.disabled = !limitSplatsCheck.checked;
   if (decimateSelect) decimateSelect.disabled = !limitSplatsCheck.checked;
+  syncFastNote();
 }
+
+/** Say that Uniform will run while Fast is chosen and the server cannot run it. */
+function syncFastNote() {
+  if (!fastNote) return;
+  fastNote.hidden =
+    fastAvailable || !limitSplatsCheck.checked || decimateSelect?.value !== "fast";
+}
+
+decimateSelect?.addEventListener("change", syncFastNote);
 
 limitSplatsCheck.addEventListener("change", syncMaxSplatsInputDisabled);
 syncMaxSplatsInputDisabled();
@@ -796,6 +809,8 @@ async function checkHealth() {
   try {
     const res = await fetch("/api/health");
     const h = await res.json();
+    fastAvailable = h.fast_available !== false;
+    syncFastNote();
     if (!h.ml_sharp_present) {
       setStatus("ml-sharp path missing - see server logs", "error");
     }

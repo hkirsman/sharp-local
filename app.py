@@ -55,6 +55,7 @@ from sharp_local_batch.core import (
     SHARP_SIZES,
     SPZ_VERSIONS,
 )
+from sharp_local_batch.gpu_decimate import fast_available
 from sharp_local_batch.model_download import (
     ModelNotReadyError,
     get_download_manager,
@@ -330,6 +331,7 @@ def api_health() -> Any:
         "model_ready": model.get("state") == "ready",
         "model_state": model.get("state"),
         "device": inference_device(),
+        "fast_available": fast_available(),
     }
     if WEB_LOG_PATH is not None:
         payload["log_path"] = str(WEB_LOG_PATH)

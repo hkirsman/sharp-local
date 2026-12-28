@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from sharp_local_batch import gui_text
@@ -44,6 +46,7 @@ def test_text_uses_ascii_hyphens() -> None:
     texts = [
         *gui_text.METHOD_LABELS,
         gui_text.METHOD_TOOLTIP,
+        gui_text.FAST_UNAVAILABLE_NOTE,
         gui_text.SPZ_ONLY_LABEL,
         gui_text.SPZ_ONLY_TOOLTIP,
         *gui_text.SIZE_LABELS,
@@ -51,6 +54,11 @@ def test_text_uses_ascii_hyphens() -> None:
     ]
     for text in texts:
         assert "–" not in text and "—" not in text
+
+
+def test_the_web_page_shows_the_same_fast_note() -> None:
+    page = (Path(__file__).resolve().parent.parent / "static" / "index.html").read_text("utf-8")
+    assert gui_text.FAST_UNAVAILABLE_NOTE in page
 
 
 def test_size_menu_starts_with_the_default_and_names_each_size() -> None:

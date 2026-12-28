@@ -32,7 +32,9 @@ from sharp_local_batch.core import (
     sidecar_ply_path,
     update_ply_sidecar,
 )
+from sharp_local_batch.gpu_decimate import fast_available
 from sharp_local_batch.gui_text import (
+    FAST_UNAVAILABLE_NOTE,
     METHOD_LABELS,
     SIZE_LABELS,
     SPZ_ONLY_LABEL,
@@ -343,6 +345,10 @@ class SharpBatchGui:
             width=30,
         )
         self._method_combo.pack(side=tk.LEFT)
+        self._limit_row = limit_row
+        self._fast_note_pad = sub_pad
+        self._fast_note = ttk.Label(root_f, text=FAST_UNAVAILABLE_NOTE, wraplength=520)
+        self._method_combo.bind("<<ComboboxSelected>>", lambda _e: self._sync_fast_note())
 
         self._spz_cb = ttk.Checkbutton(root_f, text="Export SPZ", variable=self._spz_var)
         self._spz_cb.pack(anchor=tk.W, **group_pad)
@@ -476,6 +482,14 @@ class SharpBatchGui:
         self._max_entry.configure(state=tk.NORMAL if on else "disabled")
         self._method_label.state(["!disabled"] if on else ["disabled"])
         self._method_combo.configure(state="readonly" if on else "disabled")
+        self._sync_fast_note()
+
+    def _sync_fast_note(self) -> None:
+        fast = self._limit_var.get() and self._decimation_method() == "fast"
+        if fast and not fast_available():
+            self._fast_note.pack(anchor=tk.W, after=self._limit_row, **self._fast_note_pad)
+        else:
+            self._fast_note.pack_forget()
 
     def _decimation_method(self) -> str:
         return method_for_label(self._method_var.get())
