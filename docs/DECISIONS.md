@@ -41,7 +41,7 @@ development of Sharp Local.
 *   **Date:** November 2026
 *   **Status:** Active. Revisit when a release fixes a problem Sharp Local hits.
 *   **Context:** Sharp Local runs one command of the vendored helper:
-    `-g cpu <in.ply> --decimate|--decimate-adaptive <n> <out.ply>`. Upstream
+    `-g cpu --max-workers 0 <in.ply> --decimate|--decimate-adaptive <n> <out.ply>`. Upstream
     reached 3.12.0 in November 2026 (`npm view @playcanvas/splat-transform
     version`); most releases since 3.3.0 change SOG, LOD and HTML output, which
     Sharp Local does not write.

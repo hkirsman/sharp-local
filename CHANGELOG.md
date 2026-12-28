@@ -11,6 +11,7 @@ All notable changes to this project will be documented in this file.
   torchvision 0.29 had renamed.
 - The Fast method never worked on Windows: it could not replace the PLY file,
   so splat-transform reduced it instead.
+- **Limit splat count** with Uniform, the default, never finished on Windows.
 
 ## [0.4.0] - 2026-12-27
 

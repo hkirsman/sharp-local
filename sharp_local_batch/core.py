@@ -280,10 +280,15 @@ def decimate_ply_splat_transform(
         # photos or in the mirror folder; keep them in a temporary one instead.
         scratch = tempfile.mkdtemp(prefix="sharp-decimate-")
         # Bundled helper stubs webgpu; -g cpu selects the CPU decimate path.
+        # Its worker threads load a worker.mjs that the compiled helper does not
+        # carry. On Windows they restarted forever and Uniform never finished;
+        # with 0 workers it does the work itself.
         cmd = [
             exe,
             "-g",
             "cpu",
+            "--max-workers",
+            "0",
             "--scratch-dir",
             scratch,
             str(ply_path),

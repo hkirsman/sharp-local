@@ -205,14 +205,15 @@ def test_decimate_command_line_and_result(
     assert core.decimate_ply_splat_transform(scene, 12, timeout_sec=99) is True
 
     (cmd, kwargs), = fake.calls
-    assert cmd[:3] == [str(helper), "-g", "cpu"]
+    # Workers cannot start in the compiled helper; on Windows Uniform hung on them.
+    assert cmd[:5] == [str(helper), "-g", "cpu", "--max-workers", "0"]
     # Spill files go to a temporary folder, not beside the photos, and it is removed.
-    assert cmd[3] == "--scratch-dir"
-    scratch = Path(cmd[4])
+    assert cmd[5] == "--scratch-dir"
+    scratch = Path(cmd[6])
     assert scratch.parent != scene.parent
     assert not scratch.exists()
-    assert cmd[5:8] == [str(scene), "--decimate", "12"]
-    tmp_out = Path(cmd[8])
+    assert cmd[7:10] == [str(scene), "--decimate", "12"]
+    tmp_out = Path(cmd[10])
     assert tmp_out.parent == scene.parent
     assert tmp_out.name.startswith("._splat_decimated_photo_")
     assert kwargs["timeout"] == 99
@@ -228,7 +229,7 @@ def test_adaptive_decimation_asks_for_decimate_adaptive(
     monkeypatch.setattr(core.subprocess, "run", fake)
     assert core.decimate_ply_splat_transform(scene, 12, adaptive=True) is True
     (cmd, _), = fake.calls
-    assert cmd[5:8] == [str(scene), "--decimate-adaptive", "12"]
+    assert cmd[7:10] == [str(scene), "--decimate-adaptive", "12"]
     assert "--decimate" not in cmd
 
 
