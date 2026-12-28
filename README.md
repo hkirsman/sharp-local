@@ -1,20 +1,38 @@
-# Sharp local (ml-sharp tools)
+# Sharp Local
 
-Small local app: upload an image → run [Apple SHARP](https://github.com/apple/ml-sharp) (PyTorch) → view the 3D Gaussian splat in the browser with Three.js and [GaussianSplats3D](https://github.com/mkkellogg/GaussianSplats3D).
+**Turn a single photo into a 3D scene you can move around in, on your own Mac or Windows PC.**
 
-Inference is **not** in the browser; only the UI and viewer are.
+Sharp Local is an app for [SHARP](https://github.com/apple/ml-sharp), Apple's
+research model that predicts a 3D scene from one picture. Apple publishes it as
+a command-line tool. Sharp Local adds a page for viewing the results, a window
+for converting whole folders, and downloads that need no Python setup.
 
-## Screenshots
+![A photo turned into a 3D scene in Sharp Local](docs/readme/ui-preview-1.png)
 
-**Preview 1**
+**[Download for Mac or Windows](https://github.com/hkirsman/sharp-local/releases/latest)**
+(the Mac apps need Apple silicon)
 
-![Sharp local UI preview](docs/readme/ui-preview-1.png)
+- **SharpWeb**: add a photo and look around the 3D scene in your browser.
+- **SharpBatch**: convert a whole folder of photos.
 
-**Preview 2**
+The first time, the app needs to download Apple's model (about 2.6 GB). After
+that, scenes are made on your computer, with no cloud service. They are saved as
+3D Gaussian splats (`.ply` files), which other splat viewers can open too.
 
-![Sharp local UI preview (second screenshot)](docs/readme/ui-preview-2.png)
+Apple's model is licensed for non-commercial research only, see
+[License](#license). This project is not affiliated with Apple.
 
-## Setup
+## How it works
+
+SHARP runs on your computer in PyTorch, on the GPU when there is one it can use
+(Apple silicon or NVIDIA). A small Flask server passes it your photo and serves
+the page. The browser only draws the result, with
+[Three.js](https://threejs.org/) and
+[GaussianSplats3D](https://github.com/mkkellogg/GaussianSplats3D). The page loads
+those two from the internet, so viewing needs a connection; your photos are not
+sent anywhere.
+
+## Run from source
 
 You need **git** and **Python 3.11+** on your `PATH`. Apple's inference code,
 **[ml-sharp](https://github.com/apple/ml-sharp)**, is a **git submodule** at
@@ -55,7 +73,7 @@ on this system, allow local scripts once with
 
 To set up by hand instead, see [Manual setup](#manual-setup).
 
-## Run
+## Start the apps
 
 Download the SHARP checkpoint (~2.6 GB) into `~/.cache/torch/hub/checkpoints/`
 **before** generating splats (web banner **Download**, batch **SHARP model**
@@ -158,6 +176,8 @@ run **`compile-binaries-win.bat`** (see `docs/windows-setup.md`). Packaging
 trade-offs are recorded in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Using the UI
+
+![The same 3D scene seen from another angle](docs/readme/ui-preview-2.png)
 
 1. Drop an image (or browse). HEIC is supported if `pillow-heif` is installed (comes with ml-sharp).
 2. If the top banner asks for it, **Download** the SHARP model (~2.6 GB) and wait until it shows ready. **Generate** stays disabled until then. Use **Remove** later to free disk space.
